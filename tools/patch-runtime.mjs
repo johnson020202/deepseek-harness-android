@@ -166,13 +166,59 @@ fs.copyFileSync(path.join(here, 'sharp-shim.js'), path.join(attachmentDir, 'shar
 
 // 4. bash-local sandbox mode ------------------------------------------------
 const bashLocal = path.join(nm, '@deepseek-ai/dsh-bash-local/lib/index.js');
-replaceOnce(
-  bashLocal,
-  `\tstatic inject = ["subprocess"];`,
-  `\tstatic inject = ["subprocess"];\n\t/** Android: report workspace-write explicitly (base returns undefined). */\n\tget sandboxMode() {\n\t\treturn "workspace-write";\n\t}`
-);
+{
+  const s = read(bashLocal);
+  if (!s.includes('get sandboxMode()')) {
+    replaceOnce(
+      bashLocal,
+      `\tstatic inject = ["subprocess"];`,
+      `\tstatic inject = ["subprocess"];\n\t/** Android: report workspace-write explicitly (base returns undefined). */\n\tget sandboxMode() {\n\t\treturn "workspace-write";\n\t}`
+    );
+  } else {
+    console.log('skip (already patched): bash-local (sandboxMode)');
+  }
+}
 
-// 5. @vscode/ripgrep -> Termux rg -------------------------------------------
+// 5. cordis-plugin-loader: public resolver fallback -------------------------
+// node-addon-require-builtin ships no Android/bionic build, so the internal
+// module loader is unreachable and every plugin row fails metadata resolution.
+// Emulate the v2 surface with createRequire (exports-aware) instead.
+{
+  const file = path.join(nm, '@deepseek-ai/cordis-plugin-loader/lib/index.js');
+  const s = read(file);
+  if (!s.includes('function publicLoaderShim()')) {
+    const anchor = `\tfunction fromInternal() {\n\t\tif (_cachedLoader) return _cachedLoader;`;
+    if (!s.includes(anchor)) throw new Error('cordis-plugin-loader: fromInternal anchor missing');
+    const shim = `\t/**\n\t* Android fallback: emulate the Node internal loader surface with the public\n\t* CommonJS resolver. createRequire honors package exports and resolves from\n\t* the profile base URL, so bundled and profile-installed plugins both work.\n\t*/\n\tfunction publicLoaderShim() {\n\t\treturn {\n\t\t\tversion: "v2",\n\t\t\tasync import(specifier, parentURL) {\n\t\t\t\tconst resolved = createRequire(parentURL).resolve(specifier);\n\t\t\t\treturn import(resolved.startsWith("node:") ? resolved : pathToFileURL(resolved).href);\n\t\t\t},\n\t\t\tresolveSync(parentURL, request) {\n\t\t\t\tconst resolved = createRequire(parentURL).resolve(request.specifier);\n\t\t\t\treturn {\n\t\t\t\t\turl: resolved.startsWith("node:") ? resolved : pathToFileURL(resolved).href,\n\t\t\t\t\tformat: resolved.startsWith("node:") ? "builtin" : "module"\n\t\t\t\t};\n\t\t\t}\n\t\t};\n\t}\n`;
+    let out = s.replace(anchor, shim + anchor);
+    const fallback = '\t\tconst raw = requireInternal("internal/modules/esm/loader")?.getOrInitializeCascadedLoader();\n\t\tif (!raw) return;';
+    if (!out.includes(fallback)) throw new Error('cordis-plugin-loader: raw loader anchor missing');
+    out = out.replace(fallback, '\t\tconst raw = requireInternal("internal/modules/esm/loader")?.getOrInitializeCascadedLoader();\n\t\tif (!raw) return _cachedLoader = publicLoaderShim();');
+    write(file, out);
+    console.log('patched: cordis-plugin-loader (public loader shim)');
+  } else {
+    console.log('skip (already patched): cordis-plugin-loader (shim)');
+  }
+}
+
+// 6. dsh-plugin-manager: run pnpm with the app's node -----------------------
+// App data denies execve, so spawning the pnpm shim fails with EACCES. Route
+// pnpm through the bundled CLI with the running Node binary.
+{
+  const file = path.join(nm, '@deepseek-ai/dsh-plugin-manager/lib/index.js');
+  const s = read(file);
+  if (!s.includes('const PNPM_CJS = joinPath(')) {
+    const anchor = 'import { execa } from "execa";';
+    if (!s.includes(anchor)) throw new Error('dsh-plugin-manager: execa import anchor missing');
+    const wrapper = `import { execa as baseExeca } from "execa";\nimport { join as joinPath } from "node:path";\nconst PNPM_CJS = joinPath(process.env.DSH_RUNTIME_ROOT || process.cwd(), "dsh/node_modules/pnpm/bin/pnpm.cjs");\n/** Android: app data denies execve, so run the bundled pnpm CLI with this Node binary. */\nconst execa = (file, args, options) => file === "pnpm"\n\t? baseExeca(process.execPath, [PNPM_CJS, ...args], options)\n\t: baseExeca(file, args, options);`;
+    write(file, s.replace(anchor, wrapper));
+    console.log('patched: dsh-plugin-manager (pnpm via node)');
+  } else {
+    console.log('skip (already patched): dsh-plugin-manager (pnpm)');
+  }
+}
+
+// 7. @vscode/ripgrep -> Termux rg -------------------------------------------
 const rgDir = path.join(nm, '@vscode/ripgrep/lib');
 fs.mkdirSync(rgDir, { recursive: true });
 write(

@@ -30,11 +30,21 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug
 adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 debug APK 为 83.5MB（gzip payload 32.5MB + jniLibs 内容哈希去重后 109.8MB）。
+当前 debug APK 为 90,303,877 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
 
 `runtime/`、`jniLibs/`、`assets/runtime/`、APK 均不入库（见 `.gitignore`），由 `tools/package-runtime.mjs` 从本机 runtime 目录重建；`tools/patch-runtime.mjs` 汇总了全部 Android 兼容补丁（幂等）。
 
 `runtime/` 的获取方式：`npm install @deepseek-ai/dsh@0.2.0-rc.2` 得到 `dsh` 包（JS 运行时 + home 骨架），再放入 Termux arm64 prefix 的 `usr/bin`、`usr/lib`、`usr/etc/tls/cert.pem`；随后运行 `node tools/patch-runtime.mjs` 打补丁。
+
+插件安装链路额外内置两个 npm 包（不入库，构建前需放入）：
+
+```bash
+# pnpm 10.x + npm 11.x，供 UI 内插件安装/查询使用
+npm pack pnpm@10.33.2 && tar -xzf pnpm-10.33.2.tgz && mv package runtime/dsh/node_modules/pnpm
+npm pack npm@11.21.3 && tar -xzf npm-11.21.3.tgz && mv package runtime/dsh/node_modules/npm
+# 删除 npm 的 docs/man/node-gyp 以控制 APK 体积（安装纯 JS 插件不需要）
+rm -rf runtime/dsh/node_modules/npm/{docs,man,node_modules/node-gyp}
+```
 
 ### 运行时兼容补丁
 
@@ -42,6 +52,8 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 - `dsh-subprocess-local`：`spawnPtyCompat`（child_process 模拟 node-pty）。
 - `dsh-attachment-local`：纯 JS `sharp-shim.js`；持久化遍历止于 app 数据目录（`/data/user/0` 对应用不可读，fsync 会 EACCES）；对象发布在硬链接被拒时回退到 rename/copy。
 - `dsh-bash-local`：`sandboxMode = "workspace-write"`。
+- `cordis-plugin-loader`：`node-addon-require-builtin` 无 Android/bionic 构建，内部 loader 不可达；用 `createRequire` 实现 `publicLoaderShim()`（v2 形状的 `import`/`resolveSync`）作为 `fromInternal()` 回退，插件元数据恢复正常。
+- `dsh-plugin-manager`：Android app 数据目录禁止 `execve`，`execa("pnpm")` 会 EACCES；拦截 `pnpm` 调用，改为 `process.execPath` + 内置 `pnpm/bin/pnpm.cjs`。pnpm 内部 `spawnSync npm` 由内置 npm 满足。
 - `@vscode/ripgrep`：`rgPath = DSH_RG_PATH || DSH_RUNTIME_ROOT/usr/bin/rg`。
 - `dsh-fs-local`：Android app-data FUSE 拒绝硬链接，`linkFile` 改 rename。
 - `dsh-session-persistence-jsonl`：Android 用 rename 发布会话日志。
@@ -53,7 +65,7 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ## 下载
 
 - Release：<https://github.com/johnson020202/deepseek-harness-android/releases/tag/v0.2.0-rc.2-android.1>（私有仓库，需登录）
-- `app-debug.apk` 83,519,598 bytes，SHA256 `474cfb180c89dae887a53d399282ebf2ed3c7aad9e05eb4679bc594007e741ee`
+- `app-debug.apk` 90,303,877 bytes，SHA256 `82935064c949eccf40b755312c9555e287a6ea5259e58038f120a636abaac8b1`
 - `adb install -r -t app-debug.apk`
 
 ## 已验证（真机 Mi 10 Pro / arm64 / Android 17）
@@ -64,6 +76,7 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 - 工具链：bash（`echo hello`）、write（`hello3.txt` 创建并读回）、git 2.56.1、ripgrep 16.0.0（PCRE2 JIT）。
 - 终端：`bash-5.3$`，`echo terminal-ok` 输出正常；启动时有 `cannot set terminal process group` / `no job control` 警告（child_process 模拟，非真 PTY，属已知降级）。
 - 旧移植版 `com.deepseek.harness` v1.14.0 未被覆盖；其冷启动 `TotalTime` 606ms，新版 675ms。
+- 插件体系（90.3MB 构建，`pm uninstall` 干净安装）：Plugins 面板 7 个官方插件正常显示，无 metadata/resolver 错误；UI 内安装 `dsh-plugin-whale-pet@0.2.9` 成功（pnpm 10.33.2 与 npm 11.21.3 全部来自包内，无手工文件）；点击 “Enable now” 持久化到 `profiles/web/package.json` 的 `dsh.profile.bundles`，重启后 `__DSH_BOOT__` 含该 bundle、`[data-whale-pet="connected"]` 存在，截图可见右下角鲸鱼。
 
 ## 未达成 / 已知限制
 
@@ -71,8 +84,9 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 - PTC 模式在 Android 不可用（无 bwrap/landlock），preset 已禁用，UI 入口未完全隐藏。
 - 终端为 child_process 模拟 PTY，无 job control。
 - 附件转换走纯 JS sharp-shim：图片按原始字节入库，不做重编码归一化（无原生 libvips）。
-- debug APK 83.5MB（gzip payload + jniLibs 内容哈希去重；初版 411MB，打包体积下降约 80%）。
-- 未实测：MCP/插件实际调用、share/copy/openExternal、音视频权限、返回键、重试按钮、后台 10 分钟、第二台设备。
+- debug APK 90.3MB（gzip payload + jniLibs 内容哈希去重；初版 411MB，打包体积下降约 78%）。内置 npm/pnpm 使包体比上一版增加约 6.8MB。
+- 插件安装依赖网络与系统 CA（App 已设置 `NODE_EXTRA_CA_CERTS`）；需要原生编译（node-gyp）的插件在 Android 上不可用。
+- 未实测：MCP 实际调用、share/copy/openExternal、音视频权限、返回键、重试按钮、后台 10 分钟、第二台设备。
 - 代码精简 50% 未评估。
 
 ## 许可与归属
