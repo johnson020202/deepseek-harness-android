@@ -117,6 +117,50 @@ fs.copyFileSync(path.join(here, 'sharp-shim.js'), path.join(attachmentDir, 'shar
   } else {
     console.log('skip (already patched): attachment-local (requireSharp)');
   }
+  // Android: /data/user/0 is 0711 root/system-owned; fsyncing it from an app
+  // fails with EACCES. Stop the durability walk at the app data directory.
+  const durableFrom = `\tif (!durableHomes.has(home)) {\n\t\tawait ensureDurableDirectory(home, parse(home).root);\n\t\tdurableHomes.add(home);\n\t}`;
+  if (s.includes(durableFrom)) {
+    s = s.replace(durableFrom, `\tif (!durableHomes.has(home)) {\n\t\tconst appData = /^(\\/data\\/(?:user\\/\\d+|data)\\/[^/]+)(?:\\/|$)/.exec(home);\n\t\tawait ensureDurableDirectory(home, appData === null ? parse(home).root : appData[1]);\n\t\tdurableHomes.add(home);\n\t}`);
+    console.log('patched: attachment-local (durable home boundary)');
+  } else if (!s.includes('const appData = /^(\\/data\\/(?:user\\/\\d+|data)\\/[^/]+)(?:\\/|$)/.exec(home);')) {
+    throw new Error('attachment-local: ensureDurableHome anchor missing');
+  } else {
+    console.log('skip (already patched): attachment-local (durable home)');
+  }
+  // Android sharp shim returns the original bytes; report their real media
+  // type so verifyNormalizedImage does not see a webp/jpeg mismatch.
+  const encodeFrom = `\treturn {\n\t\tdata: new Uint8Array(data),\n\t\tmediaType,\n\t\twidth: info.width,\n\t\theight: info.height\n\t};`;
+  if (s.includes(encodeFrom)) {
+    s = s.replace(encodeFrom, `\treturn {\n\t\tdata: new Uint8Array(data),\n\t\tmediaType: info.mediaType ?? mediaType,\n\t\twidth: info.width,\n\t\theight: info.height\n\t};`);
+    console.log('patched: attachment-local (encode media type)');
+  } else if (!s.includes('mediaType: info.mediaType ?? mediaType,')) {
+    throw new Error('attachment-local: encode anchor missing');
+  } else {
+    console.log('skip (already patched): attachment-local (encode)');
+  }
+  // Android app-data denies hard links (EACCES); fall back to rename/copy.
+  const importFrom = 'import { chmod, link, mkdir, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";';
+  if (s.includes(importFrom)) {
+    s = s.replace(importFrom, 'import { chmod, copyFile, link, mkdir, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";');
+    console.log('patched: attachment-local (copyFile import)');
+  } else if (!s.includes('copyFile, link')) {
+    throw new Error('attachment-local: fs/promises import anchor missing');
+  }
+  const aliasFrom = `\t\ttry {\n\t\t\tawait link(source, target);\n\t\t} catch (error) {\n\t\t\t/* v8 ignore next -- Private same-filesystem directories make EEXIST the only recoverable link race. */\n\t\t\tif (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;\n\t\t\tif (await digestFile(target) !== sha256) throw new AttachmentError("Stored attachment failed integrity verification.", "ATTACHMENT_CORRUPT");\n\t\t}`;
+  if (s.includes(aliasFrom)) {
+    s = s.replace(aliasFrom, `\t\ttry {\n\t\t\tawait link(source, target);\n\t\t} catch (error) {\n\t\t\tconst code = error instanceof Error && "code" in error ? error.code : void 0;\n\t\t\tif (code === "EACCES" || code === "EPERM" || code === "ENOTSUP" || code === "EXDEV") {\n\t\t\t\tawait copyFile(source, target);\n\t\t\t} else {\n\t\t\t\tif (code !== "EEXIST") throw error;\n\t\t\t\tif (await digestFile(target) !== sha256) throw new AttachmentError("Stored attachment failed integrity verification.", "ATTACHMENT_CORRUPT");\n\t\t\t}\n\t\t}`);
+    console.log('patched: attachment-local (alias hardlink fallback)');
+  } else if (!s.includes('await copyFile(source, target);')) {
+    throw new Error('attachment-local: publishImmutableAlias link anchor missing');
+  }
+  const stagedFrom = `\t\ttry {\n\t\t\tawait link(staged.path, target);\n\t\t} catch (error) {\n\t\t\t/* v8 ignore next -- Private same-filesystem directories make EEXIST the only recoverable link race. */\n\t\t\tif (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;\n\t\t\tif (await digestFile(target) !== staged.sha256) throw new AttachmentError("Stored attachment failed integrity verification.", "ATTACHMENT_CORRUPT");\n\t\t}\n\t\tawait unlink(staged.path);`;
+  if (s.includes(stagedFrom)) {
+    s = s.replace(stagedFrom, `\t\ttry {\n\t\t\tawait link(staged.path, target);\n\t\t} catch (error) {\n\t\t\tconst code = error instanceof Error && "code" in error ? error.code : void 0;\n\t\t\tif (code === "EACCES" || code === "EPERM" || code === "ENOTSUP" || code === "EXDEV") {\n\t\t\t\tawait rename(staged.path, target);\n\t\t\t} else {\n\t\t\t\tif (code !== "EEXIST") throw error;\n\t\t\t\tif (await digestFile(target) !== staged.sha256) throw new AttachmentError("Stored attachment failed integrity verification.", "ATTACHMENT_CORRUPT");\n\t\t\t}\n\t\t}\n\t\tawait unlink(staged.path).catch((error) => { if (error?.code !== "ENOENT") throw error; });`);
+    console.log('patched: attachment-local (staged hardlink fallback)');
+  } else if (!s.includes('await rename(staged.path, target);')) {
+    throw new Error('attachment-local: publishStagedObject link anchor missing');
+  }
   write(file, s);
 }
 

@@ -40,7 +40,7 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 
 - `dsh-app-boot`：`internalModules()` 失败时返回 `packageDir/replace/dispose` 兜底。
 - `dsh-subprocess-local`：`spawnPtyCompat`（child_process 模拟 node-pty）。
-- `dsh-attachment-local`：纯 JS `sharp-shim.js`。
+- `dsh-attachment-local`：纯 JS `sharp-shim.js`；持久化遍历止于 app 数据目录（`/data/user/0` 对应用不可读，fsync 会 EACCES）；对象发布在硬链接被拒时回退到 rename/copy。
 - `dsh-bash-local`：`sandboxMode = "workspace-write"`。
 - `@vscode/ripgrep`：`rgPath = DSH_RG_PATH || DSH_RUNTIME_ROOT/usr/bin/rg`。
 - `dsh-fs-local`：Android app-data FUSE 拒绝硬链接，`linkFile` 改 rename。
@@ -53,13 +53,14 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ## 下载
 
 - Release：<https://github.com/johnson020202/deepseek-harness-android/releases/tag/v0.2.0-rc.2-android.1>（私有仓库，需登录）
-- `app-debug.apk` 83,519,490 bytes，SHA256 `5aa36fc83c7997a2fbdbf31d34ab10ec9d426b7fa0e6452ad5f34b1818328443`
+- `app-debug.apk` 83,519,598 bytes，SHA256 `474cfb180c89dae887a53d399282ebf2ed3c7aad9e05eb4679bc594007e741ee`
 - `adb install -r -t app-debug.apk`
 
 ## 已验证（真机 Mi 10 Pro / arm64 / Android 17）
 
 - 干净首启（83.5MB 构建，`pm clear` 后）：`runtime-payload.bin` 全量解包、symlink、node 启动、token URL、WebView 加载、默认 workspace 自动选中、API key 恢复后正常；二次启动 `am start -W` TotalTime 692ms。
 - 模型真实回复：`Say clean-ok` → `clean-ok`，`Completed in 1s`，1 turn，5.7K tokens，provider `deepseek-official`。
+- 附件上传：系统文件选择器选 PNG → 上传 receipt 生成 → 随消息发送，模型正确描述图片内容（API key 弹窗截图）；上传接口返回 `ok:true`，附件对象落盘去重。
 - 工具链：bash（`echo hello`）、write（`hello3.txt` 创建并读回）、git 2.56.1、ripgrep 16.0.0（PCRE2 JIT）。
 - 终端：`bash-5.3$`，`echo terminal-ok` 输出正常；启动时有 `cannot set terminal process group` / `no job control` 警告（child_process 模拟，非真 PTY，属已知降级）。
 - 旧移植版 `com.deepseek.harness` v1.14.0 未被覆盖；其冷启动 `TotalTime` 606ms，新版 675ms。
@@ -69,9 +70,9 @@ adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 - 用户提出的「启动快 100 倍、运行稳定 100 倍、模型回复快 100 倍」是目标，不是实测结论：当前启动与旧版同一量级（675ms vs 606ms），模型回复约 1s，未达 100 倍。
 - PTC 模式在 Android 不可用（无 bwrap/landlock），preset 已禁用，UI 入口未完全隐藏。
 - 终端为 child_process 模拟 PTY，无 job control。
-- 附件转换走纯 JS sharp-shim，格式覆盖有限。
+- 附件转换走纯 JS sharp-shim：图片按原始字节入库，不做重编码归一化（无原生 libvips）。
 - debug APK 83.5MB（gzip payload + jniLibs 内容哈希去重；初版 411MB，打包体积下降约 80%）。
-- 未实测：附件上传、MCP/插件实际调用、share/copy/openExternal、系统文件选择器、音视频权限、返回键、重试按钮、后台 10 分钟、第二台设备。
+- 未实测：MCP/插件实际调用、share/copy/openExternal、音视频权限、返回键、重试按钮、后台 10 分钟、第二台设备。
 - 代码精简 50% 未评估。
 
 ## 许可与归属
