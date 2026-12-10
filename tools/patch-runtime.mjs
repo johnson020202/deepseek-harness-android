@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+/**
+ * DeepSeek Harness Android runtime patches.
+ *
+ * The DSH runtime is MIT-licensed and published on npm. Android (bionic libc)
+ * has no prebuilt binaries for node-pty / sharp / ripgrep / the Node internal
+ * require addon, so this script applies the minimal compatibility layer:
+ *
+ *   1. app-boot: fall back to normal package resolution when the native
+ *      node-addon-require-builtin is unavailable.
+ *   2. subprocess-local: replace node-pty with a child_process PTY-compatible
+ *      shim (interactive resize degrades to a no-op).
+ *   3. attachment-local: use the pure-JS sharp shim (header-accurate metadata,
+ *      byte-preserving transforms).
+ *   4. bash-local: report workspace-write sandbox mode explicitly.
+ *   5. @vscode/ripgrep: resolve the Termux ripgrep binary from DSH_RG_PATH.
+ *
+ * Every patch is idempotent and fails loudly if its anchor moved.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const nm = path.join(root, 'runtime/dsh/node_modules');
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function read(p) { return fs.readFileSync(p, 'utf8'); }
+function write(p, s) { fs.writeFileSync(p, s); }
+function replaceOnce(file, from, to) {
+  const s = read(file);
+  if (s.includes(to) && !s.includes(from)) {
+    console.log(`skip (already patched): ${path.relative(root, file)}`);
+    return;
+  }
+  if (!s.includes(from)) throw new Error(`anchor not found in ${file}: ${from.slice(0, 80)}`);
+  write(file, s.replace(from, to));
+  console.log(`patched: ${path.relative(root, file)}`);
+}
+
+// 1. app-boot fallback -------------------------------------------------------
+const appBoot = path.join(nm, '@deepseek-ai/dsh-app-boot/lib/index.js');
+replaceOnce(
+  appBoot,
+  `function installRuntimeInterception(resolution) {\n\tconst { esm, esmDefaultResolve, esmConditions, cjs, cjsConditions, modern } = internalModules();`,
+  `function installRuntimeInterception(resolution) {\n\tlet internal;\n\ttry {\n\t\tinternal = internalModules();\n\t} catch {\n\t\treturn {\n\t\t\tpackageDir(specifier, parentURL) {\n\t\t\t\treturn packageDirFromParent(specifier, parentURL);\n\t\t\t},\n\t\t\treplace() {},\n\t\t\tdispose() {}\n\t\t};\n\t}\n\tconst { esm, esmDefaultResolve, esmConditions, cjs, cjsConditions, modern } = internal;`
+);
+
+// 2. subprocess-local terminal compat ---------------------------------------
+const subprocess = path.join(nm, '@deepseek-ai/dsh-subprocess-local/lib/index.js');
+{
+  const ptyShim = `/**
+* Android-compatible node-pty replacement: a plain child_process with the
+* minimal node-pty surface LocalTerminalHandle relies on. Interactive PTY
+* features (rows/cols/resize) degrade to no-ops.
+*/
+const SIGNAL_NUMBERS = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGILL: 4, SIGTRAP: 5, SIGABRT: 6, SIGBUS: 7, SIGFPE: 8, SIGKILL: 9, SIGUSR1: 10, SIGSEGV: 11, SIGUSR2: 12, SIGPIPE: 13, SIGALRM: 14, SIGTERM: 15 };
+function signalNumberCompat(name) {
+\tif (name === void 0 || name === null || name === "") return void 0;
+\treturn SIGNAL_NUMBERS[name];
+}
+function spawnPtyCompat(file, args, options) {
+\tconst child = spawn(file, args, { cwd: options?.cwd, env: options?.env, stdio: ["pipe", "pipe", "pipe"] });
+\treturn {
+\t\tpid: child.pid,
+\t\tonData(callback) {
+\t\t\tchild.stdout?.on("data", (chunk) => callback(chunk.toString("utf8")));
+\t\t\tchild.stderr?.on("data", (chunk) => callback(chunk.toString("utf8")));
+\t\t\treturn { dispose() {} };
+\t\t},
+\t\tonExit(callback) {
+\t\t\tconst handler = (code, signal) => callback({ exitCode: code, signal: signalNumberCompat(signal) });
+\t\t\tchild.on("exit", handler);
+\t\t\treturn { dispose() { child.off("exit", handler); } };
+\t\t},
+\t\twrite(data) { if (child.stdin?.writable) child.stdin.write(data); },
+\t\tkill(signal) { try { child.kill(signal); } catch {} },
+\t\tresize() {}
+\t};
+}
+`;
+  const file = subprocess;
+  const s = read(file);
+  if (!s.includes('function spawnPtyCompat(')) {
+    const anchor = 'const requireNodePty = createLazyRequire("node-pty", import.meta.url);';
+    if (!s.includes(anchor)) throw new Error('subprocess-local: requireNodePty anchor missing');
+    write(file, s.replace(anchor, ptyShim + anchor));
+    console.log('patched: subprocess-local (spawnPtyCompat inserted)');
+  } else {
+    console.log('skip (already patched): subprocess-local (shim)');
+  }
+  replaceOnce(
+    file,
+    'terminal = requireNodePty().spawn(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);',
+    'terminal = spawnPtyCompat(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);'
+  );
+}
+
+// 3. attachment-local sharp shim -------------------------------------------
+const attachmentDir = path.join(nm, '@deepseek-ai/dsh-attachment-local/lib');
+fs.copyFileSync(path.join(here, 'sharp-shim.js'), path.join(attachmentDir, 'sharp-shim.js'));
+{
+  const file = path.join(attachmentDir, 'index.js');
+  let s = read(file);
+  if (!s.includes('from "./sharp-shim.js"')) {
+    s = `import sharpShim from "./sharp-shim.js";\n` + s;
+    console.log('patched: attachment-local (sharp-shim import)');
+  } else {
+    console.log('skip (already patched): attachment-local (import)');
+  }
+  const from = 'const requireSharp = createLazyRequire("sharp", import.meta.url);';
+  if (s.includes(from)) {
+    s = s.replace(from, 'const requireSharp = () => sharpShim;');
+    console.log('patched: attachment-local (requireSharp)');
+  } else if (!s.includes('const requireSharp = () => sharpShim;')) {
+    throw new Error('attachment-local: requireSharp anchor missing');
+  } else {
+    console.log('skip (already patched): attachment-local (requireSharp)');
+  }
+  write(file, s);
+}
+
+// 4. bash-local sandbox mode ------------------------------------------------
+const bashLocal = path.join(nm, '@deepseek-ai/dsh-bash-local/lib/index.js');
+replaceOnce(
+  bashLocal,
+  `\tstatic inject = ["subprocess"];`,
+  `\tstatic inject = ["subprocess"];\n\t/** Android: report workspace-write explicitly (base returns undefined). */\n\tget sandboxMode() {\n\t\treturn "workspace-write";\n\t}`
+);
+
+// 5. @vscode/ripgrep -> Termux rg -------------------------------------------
+const rgDir = path.join(nm, '@vscode/ripgrep/lib');
+fs.mkdirSync(rgDir, { recursive: true });
+write(
+  path.join(rgDir, 'index.js'),
+  `import { join } from "node:path";\n\nexport const rgPath = process.env.DSH_RG_PATH\n\t|| join(process.env.DSH_RUNTIME_ROOT || process.cwd(), "usr/bin/rg");\n`
+);
+console.log('patched: @vscode/ripgrep (Termux rg shim)');
+
+// 6. Home skeleton ----------------------------------------------------------
+const home = path.join(root, 'runtime/dsh/home');
+fs.mkdirSync(path.join(home, 'profiles/web'), { recursive: true });
+const srcProfile = '/tmp/dsh-home-test/profiles/web';
+for (const name of ['cordis.patch.yml', 'cordis.yml', 'package.json', 'pnpm-workspace.yaml']) {
+  const from = path.join(srcProfile, name);
+  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(home, 'profiles/web', name));
+}
+write(
+  path.join(home, 'settings.yaml'),
+  `ui-onboarding:\n  welcomeNoticeVersion: 2099-01-01.1\nui-conversation:\n  busyEnter: steer\n`
+);
+write(
+  path.join(home, 'cordis.patch.yml'),
+  `# DeepSeek Harness Android compatibility layer.\n` +
+  `# Native-only plugins are disabled; bash-local replaces the sandboxed executor.\n` +
+  `- id: sandbox\n  disabled: true\n` +
+  `- id: bash-sandbox\n  disabled: true\n` +
+  `- id: pwsh-sandbox\n  disabled: true\n` +
+  `- id: session-log-download\n  disabled: true\n` +
+  `- id: session-telemetry-otel\n  disabled: true\n` +
+  `- id: otel\n  disabled: true\n` +
+  `- id: hmr\n  disabled: true\n` +
+  `- id: ptc-runtime\n  disabled: true\n` +
+  `- id: permission\n  config:\n    presets:\n      read-only:\n        sandbox: read-only\n        approval: ask\n      workspace-write:\n        sandbox: workspace-write\n        approval: ask\n      danger-full-access:\n        sandbox: danger-full-access\n        approval: never\n    defaultPreset: danger-full-access\n` +
+  `- insert:\n    - id: bash-local\n      name: '@deepseek-ai/dsh-bash-local'\n      config:\n        cwd: !!js (process.env.DSH_WORKSPACE || process.cwd())\n        timeoutMs: 60000\n`
+);
+for (const dir of ['workspace', 'tmp', 'storages']) fs.mkdirSync(path.join(home, dir), { recursive: true });
+console.log('patched: home skeleton');
+
+console.log('done');

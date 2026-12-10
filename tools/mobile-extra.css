@@ -1,0 +1,39 @@
+/* DeepSeek Harness Android shell additions. */
+html.dsh-android,
+html.dsh-android body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html.dsh-android body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html.dsh-android textarea,
+html.dsh-android input,
+html.dsh-android [contenteditable="true"] {
+    font-size: 16px;
+}
+
+html.dsh-android ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+html.dsh-android ::-webkit-scrollbar-thumb {
+    background: rgba(127, 127, 127, 0.35);
+    border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+    html.dsh-android [class*="sidebar"] {
+        max-width: 88vw;
+    }
+    html.dsh-android .pI_x6G_sidebarCol {
+        width: 48px !important;
+        min-width: 48px !important;
+    }
+    html.dsh-android .hHd-Xa_root {
+        width: 48px !important;
+    }
+}

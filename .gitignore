@@ -1,0 +1,22 @@
+# Gradle / Android build
+app-shell/app/build/
+app-shell/.gradle/
+.gradle/
+local.properties
+
+# Runtime binaries (rebuilt by tools/package-runtime.mjs)
+runtime/
+app-shell/app/src/main/jniLibs/
+app-shell/app/src/main/assets/runtime/
+
+# Large artifacts
+*.apk
+*.aab
+*.tar
+*.tar.gz
+
+# Secrets / local state
+.credentials.yaml
+*.log
+logs/
+.DS_Store

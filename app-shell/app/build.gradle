@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.deepseek.dsh.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.deepseek.dsh.android'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.2.0-rc.2-android.1'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // Runtime ELF/shared libraries ship as lib*.so so the installer extracts them
+    // into nativeLibraryDir, the only execve-capable location for targetSdk 35.
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+
+    // The payload tar is already compressed by the APK; keeping it stored avoids
+    // a second decompression on first launch.
+    androidResources {
+        noCompress += ['tar']
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

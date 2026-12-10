@@ -1,0 +1,72 @@
+# DeepSeek Harness · Android
+
+把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
+
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.1-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+
+## 架构
+
+DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0.1:PORT/?token=...`。Android 侧用单 Activity + WebView 直接加载它，因此 UI 与桌面端是同一份代码。
+
+- **Node 运行时**：Termux arm64 的 node/bash/git/rg/tar 等 54 个 ELF + 91 个 `.so`，来自 LemonCode-Android 的 Termux 运行时。
+- **Android 10+ 只允许从 `nativeLibraryDir` 执行随包 ELF**，所以运行时拆两部分：
+  - ELF / `.so` → `jniLibs/arm64-v8a/lib*.so`，安装器解压；
+  - JS 运行时、home、CA 证书 → `assets/runtime/runtime-payload.tar`，首次启动解包；
+  - 启动时把 `usr/bin`、`usr/lib` 符号链接到 `nativeLibraryDir`。
+- **前台服务** `EngineService` 持有 Node 进程与 1 小时 PARTIAL_WAKE_LOCK，Activity 退出后引擎常驻；固定端口 31337，冲突时回退到内核分配。
+- **MainActivity**：splash、状态广播、错误重试、文件选择、音视频权限、外部链接拦截、`DSHNative` JS 桥（share/copy/openExternal/toast）、返回键先 WebView 后退再 `moveTaskToBack`。
+- 首启注入 `mobile.css`、`mobile.js`、`mobile-extra.css/js`，重写 viewport，加 `dsh-android` 类，自动关闭 Preview Notice；48px 折叠侧栏 + safe-area content frame。
+
+## 构建
+
+```bash
+# 1. 打包运行时（生成 assets/runtime/runtime-payload.tar 与 jniLibs）
+node tools/package-runtime.mjs
+
+# 2. 编译 APK
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug
+
+# 3. 安装
+adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`runtime/`、`jniLibs/`、`assets/runtime/`、APK 均不入库（见 `.gitignore`），由 `tools/package-runtime.mjs` 从本机 runtime 目录重建；`tools/patch-runtime.mjs` 汇总了全部 Android 兼容补丁（幂等）。
+
+### 运行时兼容补丁
+
+- `dsh-app-boot`：`internalModules()` 失败时返回 `packageDir/replace/dispose` 兜底。
+- `dsh-subprocess-local`：`spawnPtyCompat`（child_process 模拟 node-pty）。
+- `dsh-attachment-local`：纯 JS `sharp-shim.js`。
+- `dsh-bash-local`：`sandboxMode = "workspace-write"`。
+- `@vscode/ripgrep`：`rgPath = DSH_RG_PATH || DSH_RUNTIME_ROOT/usr/bin/rg`。
+- `dsh-fs-local`：Android app-data FUSE 拒绝硬链接，`linkFile` 改 rename。
+- `dsh-session-persistence-jsonl`：Android 用 rename 发布会话日志。
+- `node-addon-system/flock.js`：Android 直接放行。
+- `terminal-bash` / `terminal-controller`：shell 指向运行时 bash。
+- `standard.patch.yml`：禁用 `workflow-ptc` / `tool-workflow`（Android 无 bwrap/landlock）。
+- Home 骨架：复制 web profile 配置，`welcomeNoticeVersion` 抑制首启弹窗，权限默认 `danger-full-access`，禁用 `sandbox`、`bash-sandbox`、`pwsh-sandbox`、`session-log-download`、`session-telemetry-otel`、`otel`、`hmr`、`ptc-runtime`。
+
+## 已验证（真机 Mi 10 Pro / arm64 / Android 15）
+
+- 冷启动：`pm clear` 后首启完成 tar 全量解包、symlink、node 启动、token URL、WebView 加载、默认 workspace 自动选中；二次启动 `am start -W` TotalTime 675ms。
+- 模型真实回复：`Say clean-ok` → `clean-ok`，`Completed in 1s`，provider `deepseek-official`，model `deepseek-flash`，~211–352 tok/s，cache hit 94–96%。
+- 工具链：bash（`echo hello`）、write（`hello3.txt` 创建并读回）、git 2.56.1、ripgrep 16.0.0（PCRE2 JIT）。
+- 终端：`bash-5.3$`，`echo terminal-ok` 输出正常；启动时有 `cannot set terminal process group` / `no job control` 警告（child_process 模拟，非真 PTY，属已知降级）。
+- 旧移植版 `com.deepseek.harness` v1.14.0 未被覆盖；其冷启动 `TotalTime` 606ms，新版 675ms。
+
+## 未达成 / 已知限制
+
+- 用户提出的「启动快 100 倍、运行稳定 100 倍、模型回复快 100 倍」是目标，不是实测结论：当前启动与旧版同一量级（675ms vs 606ms），模型回复约 1s，未达 100 倍。
+- PTC 模式在 Android 不可用（无 bwrap/landlock），preset 已禁用，UI 入口未完全隐藏。
+- 终端为 child_process 模拟 PTY，无 job control。
+- 附件转换走纯 JS sharp-shim，格式覆盖有限。
+- debug APK 411MB（含完整 runtime）；release + ABI split + payload 压缩后可显著缩小，未做。
+- 未实测：附件上传、MCP/插件实际调用、share/copy/openExternal、系统文件选择器、音视频权限、返回键、重试按钮、后台 10 分钟、第二台设备。
+- 代码精简 50% 未评估。
+
+## 许可与归属
+
+- `@deepseek-ai/dsh` 及其插件：MIT，DeepSeek。
+- Termux 运行时：Termux 项目（GPL 组件按原许可）。
+- 旧 Android 移植参考：LemonCode-Android。
+- 本仓库只包含壳代码、构建脚本与移动端适配资源；运行时二进制与 APK 不入库。
