@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  */
 final class DshRuntime {
     private static final String MANIFEST = "runtime/runtime-manifest.json";
-    private static final String PAYLOAD = "runtime/runtime-payload.tar";
+    // Gzip-compressed tar with a neutral extension: AGP gunzips .gz assets at merge time.
+    private static final String PAYLOAD = "runtime/runtime-payload.bin";
     private static final String MARKER = ".runtime-digest";
     private static final long START_TIMEOUT_MILLIS = 180_000;
     private static final int PREFERRED_PORT = 31337;
@@ -86,7 +87,7 @@ final class DshRuntime {
     }
 
     private static void extractPayload(AssetManager assets, File root) throws IOException {
-        try (InputStream input = assets.open(PAYLOAD)) {
+        try (InputStream input = new java.util.zip.GZIPInputStream(assets.open(PAYLOAD))) {
             TarExtractor.extract(input, root);
         }
     }

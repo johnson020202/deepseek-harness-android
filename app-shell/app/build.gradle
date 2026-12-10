@@ -26,10 +26,9 @@ android {
         }
     }
 
-    // The payload tar is already compressed by the APK; keeping it stored avoids
-    // a second decompression on first launch.
+    // The payload is already gzip data; storing it avoids pointless deflate work.
     androidResources {
-        noCompress += ['tar']
+        noCompress += ['bin']
     }
 
     compileOptions {

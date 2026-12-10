@@ -34,9 +34,11 @@ rm(jniDir);
 mkdir(jniDir);
 
 // Payload: JS runtime + data-only parts of the Termux prefix.
-const payload = path.join(assetsRuntime, 'runtime-payload.tar');
+// NOTE: AGP's mergeDebugAssets transparently gunzips any asset ending in .gz.
+// Keep the gzip data but use a neutral extension so it survives merging.
+const payload = path.join(assetsRuntime, 'runtime-payload.bin');
 const tar = spawnSync('tar', [
-  '--format=gnutar', '-cf', payload, '-C', runtime,
+  '--format=gnutar', '-czf', payload, '-C', runtime,
   'dsh', 'usr/etc', 'usr/libexec'
 ], { env: { ...process.env, COPYFILE_DISABLE: '1' }, stdio: 'inherit' });
 if (tar.status !== 0) throw new Error('tar failed');
@@ -45,15 +47,18 @@ console.log(`payload: ${(fs.statSync(payload).size / 1048576).toFixed(1)} MiB`);
 
 // Native runtime: usr/bin + shared libraries in usr/lib.
 const links = [];
-const copied = new Set();
+const copied = new Map(); // content sha256 -> soname (dedupe identical libraries)
 function sonameFor(rel) {
   return 'lib' + rel.replace(/[^A-Za-z0-9]/g, '_') + '.so';
 }
 function packageFile(rel, realPath) {
-  const soname = sonameFor(rel);
-  if (!copied.has(soname)) {
-    fs.copyFileSync(realPath, path.join(jniDir, soname));
-    copied.add(soname);
+  const real = fs.realpathSync(realPath);
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(real)).digest('hex');
+  let soname = copied.get(hash);
+  if (!soname) {
+    soname = sonameFor(rel);
+    fs.copyFileSync(real, path.join(jniDir, soname));
+    copied.set(hash, soname);
   }
   links.push({ path: rel, soname });
 }
