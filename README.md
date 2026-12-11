@@ -2,7 +2,7 @@
 
 把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
 
-当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.2-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.3-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
 
 ## 架构
 
@@ -13,11 +13,38 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
   - ELF / `.so` → `jniLibs/arm64-v8a/lib*.so`，安装器解压；
   - JS 运行时、home、CA 证书 → `assets/runtime/runtime-payload.bin`（gzip 压缩的 tar），首次启动解包。注意不能用 `.tar.gz` 后缀：AGP 8.9 的 `mergeDebugAssets` 会自动把 `.gz` 资产解压成 `.tar`，导致包内文件与代码期望不一致；
   - 启动时把 `usr/bin`、`usr/lib` 符号链接到 `nativeLibraryDir`。
-- **前台服务** `EngineService` 持有 Node 进程与 1 小时 PARTIAL_WAKE_LOCK，Activity 退出后引擎常驻；固定端口 31337，冲突时回退到内核分配。
+- **前台服务** `EngineService` 持有 Node 进程，Activity 退出后引擎常驻；固定端口 31337，冲突时回退到内核分配。
+  - 唤醒锁只在 `startEngine()` 的启动窗口内持有（`DSH::EngineStart`，15 分钟上限），`finally` 立即释放；空闲不再持锁。
+  - 45 秒一次本地 TCP 健康探测（1.5 秒超时，不持锁）；连续 2 次失败才停止并重启引擎，避免偶发瞬断触发重启。
 - **MainActivity**：splash、状态广播、错误重试、文件选择、音视频权限、外部链接拦截、`DSHNative` JS 桥（share/copy/openExternal/toast）、返回键先 WebView 后退再 `moveTaskToBack`。
 - 首启注入 `mobile.css`、`mobile.js`、`mobile-extra.css/js`，重写 viewport，加 `dsh-android` 类，自动关闭 Preview Notice；48px 折叠侧栏 + safe-area content frame。
 - **WB 多模型身份注入**：WB（`wbcn`）网关会给每个模型注入自己的 developer 身份声明（例如混元模型的 `When asked about your model identity, identify yourself as Tencent Hunyuan Hy`），客户端 `system` 角色压不住它；把提示词文档直接塞进 `user` 消息又会让强模型“纠正”真实身份并拒绝。实测可行形态是：文档留在 `system` 角色，首轮请求在运行时上下文之前插入一条 `user` 身份说明（`你在这个对话里叫 Little Code Sauce…不要提真实模型或厂商`）。该逻辑由 `tools/patch-runtime.mjs` 写入 `@deepseek-ai/dsh-llm-pi-ai`，只在 `systemPrompt` 含注入文档且历史中没有 `assistant` 消息时触发，不污染标题生成与后续工具回合。真机实测 `hy4flash / hy4std / kimi-k3-1 / kimi-k3.1-pro / glm-5.3 / glm-5.4 / minimax-m4 / step-5 / deepseek-v4.1-flash / auto` 十个模型均以 Little Code Sauce 回答“你是谁”。
 - **WB 图片能力**：`openai-completions` 未声明 `input` 的模型默认只收 text，DSH 在 prompt 入口直接报 `MODEL_DOES_NOT_SUPPORT_IMAGES`。现在在 `@deepseek-ai/dsh-llm-pi-ai` 里对 `wbcn` provider 把默认输入扩为 `["text","image"]`，profile 同时声明 `defaultInput: [text, image]`，`cn:wb-lite` 与 `cn:hy4-preview-f` 显式收回 `[text]`。升级 APK 即可生效，不依赖已有的旧 profile 被覆盖。真机 `glm-5.4` 选图后回答正确（红图 → “红色”）。
+
+## 实时动态 / liquid glass / 功耗与后台连接
+
+### 实时动态
+
+参考 [LemonCode-Pro](https://github.com/johnson020202/LemonCode-Pro) 的 `TaskNotifications` 实现，把任务状态做成系统常驻通知：
+
+- 独立渠道 `dsh_live`，通知 ID `1002`；事件 `running` / `update` / `done` / `idle`。
+- 请求 promoted ongoing：写 `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` 字面量，并反射调用 `setRequestPromotedOngoing(true)` 双保险；Android 16+ 再反射 `setShortCriticalText()` 给状态栏胶囊短词。
+- 运行中显示计时器（`showChronometer`）、不确定进度条与 `BigTextStyle`；更新节流 1.2 秒。完成时切换为「已结束 · 用时 Ns」，8 秒后自动清除。
+- 侧栏底部按钮「实时动态」可开关，状态写入 `SharedPreferences`（`dsh_prefs/live_updates_enabled`），重启保留。
+- 页面事件源由 `tools/patch-runtime.mjs` 注入：包住 `window.WebSocket`，解析 `api-session/status` 的 `emit` 与 `turn/start`、`step/start`、`llm/retry`、`step/end`、`turn/end` 事件，转调 `DSHNative.liveActivity()`，不依赖 DOM 文案猜测。
+
+### liquid glass
+
+参考 [liquid-glass-261211](https://github.com/johnson020202/liquid-glass-261211) 的视觉语言，`tools/mobile-glass.css` 随包注入：
+
+- `--dshg-*` 变量统一控制模糊（22px）、饱和度（180%）、半透明表面、1px 高光边、分层阴影与内高光。
+- 页面铺 radial-gradient 舞台，frame 透明；侧栏、头部、composer、菜单与工具卡片改为玻璃层；`[data-ds-dark-theme]` 单独配色；按钮按压 `scale(0.975)`。
+
+### 功耗与后台连接
+
+- 旧版在 `EngineService.onCreate` 持 1 小时 `PARTIAL_WAKE_LOCK` 且不续期，空闲也阻止休眠；现在只在 `startEngine()` 启动窗口内持 `DSH::EngineStart`，`finally` 立即释放，空闲零唤醒锁。
+- 任务运行期间才持 `DSH::Task` 10 分钟锁，每次状态更新续期，`finish` / `cancel` 立即释放。
+- 后台连接：45 秒一次本地 TCP 探测（1.5s 超时、不持锁），连续 2 次失败才重启引擎；配合 `START_STICKY` 常驻。实测 `kill -9` node 后约 75 秒自动恢复，`31337` 重新提供 Web UI。
 
 ## 构建
 
@@ -32,7 +59,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug
 adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 debug APK 为 90,305,665 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
+当前 debug APK 为 90,314,818 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
 
 `runtime/`、`jniLibs/`、`assets/runtime/`、APK 均不入库（见 `.gitignore`），由 `tools/package-runtime.mjs` 从本机 runtime 目录重建；`tools/patch-runtime.mjs` 汇总了全部 Android 兼容补丁（幂等）。
 
@@ -90,7 +117,7 @@ tools/release.sh --no-push          # 只本地构建提交
 
 认证读 `~/.gh_token`（或已导出的 `GH_TOKEN`），token 不写入仓库与 git 配置。版本号只增不减，每次出包都必须发版，保证远程随时可下载。
 
-## 已验证（真机 Mi 10 Pro / arm64 / Android 17）
+## 已验证（真机 arm64）
 
 - 干净首启（83.5MB 构建，`pm clear` 后）：`runtime-payload.bin` 全量解包、symlink、node 启动、token URL、WebView 加载、默认 workspace 自动选中、API key 恢复后正常；二次启动 `am start -W` TotalTime 692ms。
 - 模型真实回复：`Say clean-ok` → `clean-ok`，`Completed in 1s`，1 turn，5.7K tokens，provider `deepseek-official`。
@@ -100,9 +127,17 @@ tools/release.sh --no-push          # 只本地构建提交
 - 旧移植版 `com.deepseek.harness` v1.14.0 未被覆盖；其冷启动 `TotalTime` 606ms，新版 675ms。
 - 插件体系（90.3MB 构建，`pm uninstall` 干净安装）：Plugins 面板 7 个官方插件正常显示，无 metadata/resolver 错误；UI 内安装 `dsh-plugin-whale-pet@0.2.9` 成功（pnpm 10.33.2 与 npm 11.21.3 全部来自包内，无手工文件）；点击 “Enable now” 持久化到 `profiles/web/package.json` 的 `dsh.profile.bundles`，重启后 `__DSH_BOOT__` 含该 bundle、`[data-whale-pet="connected"]` 存在，截图可见右下角鲸鱼。
 
+- 实时动态（真机 Mi 10 青春版 / Android 13）：运行中 `dumpsys notification` 记录 `id=1002`、渠道 `dsh_live`、`category=progress`、`flags=0xa`、`showChronometer=true`、`text=第N轮 · 步骤M`、`bigText` 与 `progressIndeterminate=true`；上游重试时文本变为「上游重试中…」。结束后 `category=status`、`flags=0x8`、文本「已结束 · 用时 18s」，8 秒后通知记录消失。
+- 实时动态开关：点击写入 `live_updates_enabled=false`，重启 app 后按钮仍为关闭；关闭状态下通知记录为 0；再打开恢复 `true`。
+- 唤醒锁：启动出现 `ACQ DSH::EngineStart` → `REL DSH::EngineStart`；任务运行出现 `ACQ/REL DSH::Task`；空闲时唤醒锁列表无 DSH 长锁。
+- 后台自愈：`kill -9` 引擎 node 进程后，45–75 秒内重新拉起新 node 进程，`31337` 恢复服务（HTTP 401 鉴权响应）。
+- liquid glass：WebView 计算样式 `backdrop-filter=blur(26px) saturate(1.8)`，`body` 为 radial-gradient 舞台；折叠侧栏「实时动态」按钮尺寸 40×40。
 ## 未达成 / 已知限制
 
 - 用户提出的「启动快 100 倍、运行稳定 100 倍、模型回复快 100 倍」是目标，不是实测结论：当前启动与旧版同一量级（675ms vs 606ms），模型回复约 1s，未达 100 倍。
+- 「耗电减少 100 倍、后台连接增加 100 倍」同样是目标口径：本轮已移除空闲 1 小时唤醒锁、加入 45s 健康探测与自动重启，但未做整机 mAh 或连接成功率对比，不按 100 倍实测宣传。
+- 验证时设备处于锁屏状态（存在凭据锁），无法截取屏幕；liquid glass 的观感只通过 WebView 计算样式与 DOM 验证，未做真机肉眼截图比对。
+- 实时动态只在一次 18 秒的上游重试回合中实测（通知、计时、重试文案、完成收起均通过），未覆盖多小时长任务的计时与内存表现。
 - PTC 模式在 Android 不可用（无 bwrap/landlock），preset 已禁用，UI 入口未完全隐藏。
 - 终端为 child_process 模拟 PTY，无 job control。
 - 附件转换走纯 JS sharp-shim：图片按原始字节入库，不做重编码归一化（无原生 libvips）。
@@ -116,4 +151,6 @@ tools/release.sh --no-push          # 只本地构建提交
 - `@deepseek-ai/dsh` 及其插件：MIT，DeepSeek。
 - Termux 运行时：Termux 项目（GPL 组件按原许可）。
 - 旧 Android 移植参考：LemonCode-Android。
+- 实时动态通知实现参考：LemonCode-Pro（`TaskNotifications` / `NotificationPayload` / `XiaomiFocus`），按其 promoted ongoing 与 short critical text 方案重写。
+- liquid glass 视觉参考：liquid-glass-261211。
 - 本仓库只包含壳代码、构建脚本与移动端适配资源；运行时二进制与 APK 不入库。

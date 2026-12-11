@@ -17,6 +17,12 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -34,7 +40,9 @@ public final class EngineService extends Service {
     private static volatile String error;
     private static volatile boolean starting;
 
-    private PowerManager.WakeLock wakeLock;
+    private PowerManager.WakeLock startLock;
+    private ScheduledExecutorService watchdog;
+    private int healthFailures;
     private boolean started;
 
     static String getUrl() { return url; }
@@ -47,12 +55,13 @@ public final class EngineService extends Service {
         ServiceCompat.startForeground(this, NOTIFICATION_ID,
                 buildNotification("正在启动本地引擎…"),
                 Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0);
+        // 只在启动/解包期间持有唤醒锁；引擎就绪后立即释放，空闲时设备可以正常休眠。
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         if (power != null) {
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DSH::Engine");
-            wakeLock.setReferenceCounted(false);
-            wakeLock.acquire(60 * 60 * 1000L);
+            startLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DSH::EngineStart");
+            startLock.setReferenceCounted(false);
         }
+        startWatchdog();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -74,6 +83,7 @@ public final class EngineService extends Service {
         starting = true;
         error = null;
         sendState();
+        if (startLock != null) startLock.acquire(15 * 60 * 1000L);
         Thread thread = new Thread(() -> {
             try {
                 String readyUrl = DshRuntime.prepareAndStartServer(getApplicationContext());
@@ -88,11 +98,55 @@ public final class EngineService extends Service {
                         ? throwable.getClass().getSimpleName() : throwable.getMessage();
                 starting = false;
                 updateNotification("本地引擎启动失败");
+            } finally {
+                if (startLock != null && startLock.isHeld()) startLock.release();
             }
             sendState();
         }, "dsh-engine");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /**
+     * 后台连接守护：每 45s 探测一次本地端口。连续两次不可达才重启引擎，
+     * 避免把瞬时忙等当成故障。空闲探测只是一次 TCP connect，不持有唤醒锁。
+     */
+    private void startWatchdog() {
+        watchdog = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "dsh-watchdog");
+            thread.setDaemon(true);
+            return thread;
+        });
+        watchdog.scheduleWithFixedDelay(this::checkHealth, 45, 45, TimeUnit.SECONDS);
+    }
+
+    private void checkHealth() {
+        String current = url;
+        if (current == null || starting) return;
+        URI uri;
+        try {
+            uri = URI.create(current);
+        } catch (Exception ignored) {
+            return;
+        }
+        String host = uri.getHost();
+        int port = uri.getPort() > 0 ? uri.getPort() : 80;
+        boolean ok = false;
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), 1500);
+            ok = true;
+        } catch (Exception ignored) {
+            // 连接失败：进入计数。
+        }
+        if (ok) {
+            healthFailures = 0;
+            return;
+        }
+        if (++healthFailures < 2) return;
+        healthFailures = 0;
+        url = null;
+        DshRuntime.stopServer();
+        startEngine();
     }
 
     static void restart(Context context) {
@@ -150,7 +204,8 @@ public final class EngineService extends Service {
 
     @Override public void onDestroy() {
         DshRuntime.stopServer();
-        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        if (watchdog != null) watchdog.shutdownNow();
+        if (startLock != null && startLock.isHeld()) startLock.release();
         super.onDestroy();
     }
 

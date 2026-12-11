@@ -1,0 +1,172 @@
+/* Liquid glass skin (source: liquid-glass-261211 tokens)
+   - translucent surfaces over a soft gradient stage
+   - occlusion from blur+saturate, 1px specular rim, layered shadows
+   - only surface/edge styling; DSH text tokens stay untouched for contrast */
+:root {
+  --dshg-blur: 22px;
+  --dshg-sat: 180%;
+  --dshg-surface: rgba(255, 255, 255, 0.55);
+  --dshg-surface-strong: rgba(255, 255, 255, 0.72);
+  --dshg-rim: rgba(255, 255, 255, 0.65);
+  --dshg-edge: rgba(10, 20, 40, 0.08);
+  --dshg-shadow: 0 12px 32px rgba(16, 28, 56, 0.14), 0 2px 6px rgba(16, 28, 56, 0.08);
+  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+  --dshg-radius: 18px;
+  --dshg-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-ds-dark-theme] {
+  --dshg-surface: rgba(20, 24, 32, 0.55);
+  --dshg-surface-strong: rgba(24, 29, 39, 0.72);
+  --dshg-rim: rgba(255, 255, 255, 0.14);
+  --dshg-edge: rgba(0, 0, 0, 0.4);
+  --dshg-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Stage: the glass needs something behind it to refract. */
+html, body {
+  background:
+    radial-gradient(120% 72% at 8% -12%, #dfe8ff 0%, rgba(223, 232, 255, 0) 58%),
+    radial-gradient(110% 68% at 98% 8%, #e8dcff 0%, rgba(232, 220, 255, 0) 55%),
+    radial-gradient(120% 80% at 50% 108%, #d9f2ea 0%, rgba(217, 242, 234, 0) 60%),
+    linear-gradient(180deg, #f7f9fc 0%, #eef1f7 100%) !important;
+  background-attachment: fixed !important;
+}
+[data-ds-dark-theme] html, [data-ds-dark-theme] body {
+  background:
+    radial-gradient(120% 72% at 8% -12%, rgba(52, 78, 140, 0.55) 0%, rgba(52, 78, 140, 0) 58%),
+    radial-gradient(110% 68% at 98% 8%, rgba(84, 60, 150, 0.42) 0%, rgba(84, 60, 150, 0) 55%),
+    radial-gradient(120% 80% at 50% 108%, rgba(20, 90, 78, 0.4) 0%, rgba(20, 90, 78, 0) 60%),
+    linear-gradient(180deg, #0c0f15 0%, #11151d 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* Frame stays transparent so the stage shows through. */
+.pI_x6G_frame,
+.wSkVaW_root,
+.wSkVaW_main,
+.bhn1Oq_root {
+  background: transparent !important;
+}
+
+/* Sidebar / rail */
+.hHd-Xa_root,
+.hHd-Xa_sidebarCol > div,
+.bhn1Oq_rail {
+  background: var(--dshg-surface) !important;
+  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  border-right: 1px solid var(--dshg-edge);
+  box-shadow: var(--dshg-inner);
+}
+
+/* Header bar */
+.wSkVaW_header,
+.wSkVaW_headerRow {
+  background: var(--dshg-surface) !important;
+  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  border-bottom: 1px solid var(--dshg-edge);
+  box-shadow: var(--dshg-inner);
+}
+
+/* Composer card */
+.uV2eYG_card {
+  background: var(--dshg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(calc(var(--dshg-blur) + 4px)) saturate(var(--dshg-sat));
+  backdrop-filter: blur(calc(var(--dshg-blur) + 4px)) saturate(var(--dshg-sat));
+  border: 1px solid var(--dshg-rim) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--dshg-shadow), var(--dshg-inner) !important;
+}
+
+/* Menus, popovers, dialogs, panels */
+[role="menu"],
+[role="listbox"],
+[role="dialog"],
+.VOzbGW_panel,
+.QsffPG_menu,
+.dshp-panel {
+  background: var(--dshg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  border: 1px solid var(--dshg-rim) !important;
+  border-radius: var(--dshg-radius) !important;
+  box-shadow: var(--dshg-shadow), var(--dshg-inner) !important;
+}
+
+/* Tool / command cards read as glass tiles */
+._block_10eou_7,
+._card_10eou_1,
+.bOPqQW_card {
+  background: var(--dshg-surface) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid var(--dshg-edge) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 6px 18px rgba(16, 28, 56, 0.08), var(--dshg-inner) !important;
+}
+
+/* Controls: spring press, glass rim */
+button,
+[role="button"] {
+  transition: transform 0.22s var(--dshg-ease), background-color 0.2s var(--dshg-ease),
+    box-shadow 0.22s var(--dshg-ease);
+}
+button:active,
+[role="button"]:active {
+  transform: scale(0.975);
+}
+.uV2eYG_add,
+.uV2eYG_primary {
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Live updates pill (injected by mobile-extra.js) */
+.dsh-live-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin: 6px 8px;
+  padding: 0 12px;
+  border: 1px solid var(--dshg-rim);
+  border-radius: 14px;
+  background: var(--dshg-surface);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: 0 4px 14px rgba(16, 28, 56, 0.1), var(--dshg-inner);
+  color: inherit;
+  font: 12px/1 var(--ds-font-sans, system-ui, sans-serif);
+  cursor: pointer;
+}
+.dsh-live-toggle .dsh-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b93a3;
+  box-shadow: 0 0 0 3px rgba(139, 147, 163, 0.18);
+  transition: background 0.2s var(--dshg-ease), box-shadow 0.2s var(--dshg-ease);
+}
+.dsh-live-toggle[aria-pressed="true"] .dsh-live-dot {
+  background: #18b981;
+  box-shadow: 0 0 0 3px rgba(24, 185, 129, 0.2), 0 0 10px rgba(24, 185, 129, 0.55);
+}
+.dsh-live-toggle[aria-pressed="false"] {
+  opacity: 0.72;
+}
+.hHd-Xa_collapsed .dsh-live-toggle {
+  justify-content: center;
+  padding: 0;
+}
+.hHd-Xa_collapsed .dsh-live-toggle .dsh-live-label {
+  display: none;
+}
+
+/* Collapsed rail: keep a 40px square hit target for the live toggle. */
+.hHd-Xa_collapsed .dsh-live-toggle {
+  width: 40px;
+  height: 40px;
+  margin: 4px;
+}

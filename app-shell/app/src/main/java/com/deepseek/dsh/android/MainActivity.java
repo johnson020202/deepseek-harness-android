@@ -328,6 +328,7 @@ public final class MainActivity extends Activity {
 
     private void injectAssets() {
         injectCss("mobile.css");
+        injectCss("mobile-glass.css");
         injectJs("mobile.js");
         injectJs("mobile-extra.js");
         String viewport = "(function(){"
@@ -452,6 +453,20 @@ public final class MainActivity extends Activity {
     private final class NativeBridge {
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public boolean isAndroid() { return true; }
+
+        /** 实时动态开关状态（SharedPreferences，跨重启保留）。 */
+        @JavascriptInterface public boolean liveUpdatesEnabled() {
+            return LiveUpdates.isEnabled(MainActivity.this);
+        }
+
+        @JavascriptInterface public void setLiveUpdates(boolean enabled) {
+            runOnUiThread(() -> LiveUpdates.setEnabled(MainActivity.this, enabled));
+        }
+
+        /** live-bridge 上报的任务事件；只接受纯 JSON，解析失败即忽略。 */
+        @JavascriptInterface public void liveActivity(String json) {
+            LiveUpdates.onActivity(MainActivity.this, json);
+        }
 
         @JavascriptInterface public void share(String text) {
             runOnUiThread(() -> {

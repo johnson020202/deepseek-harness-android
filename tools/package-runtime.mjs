@@ -88,7 +88,7 @@ fs.writeFileSync(path.join(assetsRuntime, 'runtime-manifest.json'), JSON.stringi
 console.log(`native files: ${links.length}, jniLibs: ${(fs.readdirSync(jniDir).reduce((n, f) => n + fs.statSync(path.join(jniDir, f)).size, 0) / 1048576).toFixed(1)} MiB`);
 
 // Mobile adaptation assets.
-for (const name of ['mobile.css', 'mobile.js', 'mobile-extra.css', 'mobile-extra.js']) {
+for (const name of ['mobile.css', 'mobile-glass.css', 'mobile.js', 'mobile-extra.css', 'mobile-extra.js']) {
   const dst = path.join(appMain, 'assets', name);
   const src = path.join(root, 'tools', name);
   if (fs.existsSync(src)) fs.copyFileSync(src, dst);

@@ -320,4 +320,23 @@ console.log('patched: home skeleton');
   }
 }
 
+// 11. Web 前端：实时动态桥（WebSocket 事件 -> DSHNative.liveActivity） ------
+// 「实时动态」通知需要知道 turn/step 的起止。页面侧 WebSocket 在应用启动后才
+// 创建，原生 onPageFinished 注入太晚；这里在 index.html 里加一个启动前执行的
+// 小脚本，包住 window.WebSocket 并把事件转给原生桥。
+{
+  const file = path.join(nm, '@deepseek-ai/dsh-web-frontend/dist/index.html');
+  const marker = 'data-dsh-live-bridge="1"';
+  const s = read(file);
+  if (s.includes(marker)) {
+    console.log('skip (already patched): web live bridge');
+  } else {
+    const bridge = `<script data-dsh-live-bridge="1">(function(){if(window.__dshLiveBridge)return;window.__dshLiveBridge=1;var N=window.DSHNative;function s(o){try{if(N&&N.liveActivity)N.liveActivity(JSON.stringify(o));}catch(e){}}var O=window.WebSocket;if(!O)return;function W(u,p){var w=p===undefined?new O(u):new O(u,p);w.addEventListener("message",function(ev){var d=typeof ev.data==="string"?ev.data:null;if(!d||d.charCodeAt(0)!==123)return;var m;try{m=JSON.parse(d);}catch(e){return;}if(!m||m.type!=="item")return;var v=m.value||{};if(v.type==="emit"){if(v.event==="api-session/status"&&v.args)s({state:v.args[1]?"running":"idle"});return;}if(v.type!=="event"||!v.event)return;var x=v.event,t=x.type,dd=x.data||{};if(t==="turn/start")s({state:"running",turn:dd.turn,startedAt:Date.now()});else if(t==="step/start")s({state:"update",text:"第"+(dd.turn||"")+"轮 · 步骤"+(dd.step||"")});else if(t==="llm/retry")s({state:"update",text:"上游重试中…"});else if(t==="step/end"&&dd.step)s({state:"update",text:"步骤"+dd.step+(dd.error?" 失败":" 完成")});else if(t==="turn/end"){var r=dd.reason||{};s({state:"done",reason:/error|fail/i.test(r.kind||"")?"error":"done"});}});return w;}W.prototype=O.prototype;["CONNECTING","OPEN","CLOSING","CLOSED"].forEach(function(k){try{W[k]=O[k];}catch(e){}});try{window.WebSocket=W;}catch(e){}})();</script>`;
+    const anchor = '<script type="module" crossorigin src="./assets/index-';
+    if (!s.includes(anchor)) throw new Error('web frontend: module script anchor missing');
+    write(file, s.replace(anchor, bridge + '\n    ' + anchor));
+    console.log('patched: web live bridge');
+  }
+}
+
 console.log('done');

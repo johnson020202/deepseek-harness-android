@@ -33,3 +33,67 @@
         if (++attempts > 40) clearInterval(timer);
     }, 500);
 })();
+
+/**
+ * v2 实时动态开关（注入侧栏底部）。
+ * 状态存原生 SharedPreferences；页面只负责展示与翻转。
+ * 侧栏由 React 管理，节点被重渲染移除时用 MutationObserver 补回。
+ */
+(function () {
+    if (window.__dshLiveToggle) return;
+    window.__dshLiveToggle = true;
+    var Native = window.DSHNative;
+    if (!Native || typeof Native.setLiveUpdates !== 'function') return;
+
+    var btn = null;
+    var ensureQueued = false;
+
+    function enabled() {
+        try { return Native.liveUpdatesEnabled() !== false; } catch (e) { return true; }
+    }
+
+    function render(on) {
+        if (!btn) return;
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var label = btn.querySelector('.dsh-live-label');
+        if (label) label.textContent = on ? '实时动态' : '动态已关';
+    }
+
+    function mount() {
+        if (btn && document.body.contains(btn)) return;
+        var footer = document.querySelector('.hHd-Xa_footerActions');
+        if (!footer) {
+            var settings = document.querySelector('button[aria-label="Settings"]');
+            if (settings && settings.parentElement) footer = settings.parentElement;
+        }
+        if (!footer) return;
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'dsh-live-toggle';
+            btn.title = '实时动态通知';
+            btn.innerHTML = '<span class="dsh-live-dot"></span><span class="dsh-live-label">实时动态</span>';
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var next = btn.getAttribute('aria-pressed') !== 'true';
+                try { Native.setLiveUpdates(next); } catch (err) { }
+                render(next);
+            });
+        }
+        footer.appendChild(btn);
+        render(enabled());
+    }
+
+    function schedule() {
+        if (ensureQueued) return;
+        ensureQueued = true;
+        var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+        raf(function () { ensureQueued = false; mount(); });
+    }
+
+    mount();
+    var observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('pageshow', schedule);
+})();
