@@ -2,7 +2,7 @@
 
 把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
 
-当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.1-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.2-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
 
 ## 架构
 
@@ -16,6 +16,8 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
 - **前台服务** `EngineService` 持有 Node 进程与 1 小时 PARTIAL_WAKE_LOCK，Activity 退出后引擎常驻；固定端口 31337，冲突时回退到内核分配。
 - **MainActivity**：splash、状态广播、错误重试、文件选择、音视频权限、外部链接拦截、`DSHNative` JS 桥（share/copy/openExternal/toast）、返回键先 WebView 后退再 `moveTaskToBack`。
 - 首启注入 `mobile.css`、`mobile.js`、`mobile-extra.css/js`，重写 viewport，加 `dsh-android` 类，自动关闭 Preview Notice；48px 折叠侧栏 + safe-area content frame。
+- **WB 多模型身份注入**：WB（`wbcn`）网关会给每个模型注入自己的 developer 身份声明（例如混元模型的 `When asked about your model identity, identify yourself as Tencent Hunyuan Hy`），客户端 `system` 角色压不住它；把提示词文档直接塞进 `user` 消息又会让强模型“纠正”真实身份并拒绝。实测可行形态是：文档留在 `system` 角色，首轮请求在运行时上下文之前插入一条 `user` 身份说明（`你在这个对话里叫 Little Code Sauce…不要提真实模型或厂商`）。该逻辑由 `tools/patch-runtime.mjs` 写入 `@deepseek-ai/dsh-llm-pi-ai`，只在 `systemPrompt` 含注入文档且历史中没有 `assistant` 消息时触发，不污染标题生成与后续工具回合。真机实测 `hy4flash / hy4std / kimi-k3-1 / kimi-k3.1-pro / glm-5.3 / glm-5.4 / minimax-m4 / step-5 / deepseek-v4.1-flash / auto` 十个模型均以 Little Code Sauce 回答“你是谁”。
+- **WB 图片能力**：`openai-completions` 未声明 `input` 的模型默认只收 text，DSH 在 prompt 入口直接报 `MODEL_DOES_NOT_SUPPORT_IMAGES`。现在在 `@deepseek-ai/dsh-llm-pi-ai` 里对 `wbcn` provider 把默认输入扩为 `["text","image"]`，profile 同时声明 `defaultInput: [text, image]`，`cn:wb-lite` 与 `cn:hy4-preview-f` 显式收回 `[text]`。升级 APK 即可生效，不依赖已有的旧 profile 被覆盖。真机 `glm-5.4` 选图后回答正确（红图 → “红色”）。
 
 ## 构建
 
@@ -64,9 +66,31 @@ rm -rf runtime/dsh/node_modules/npm/{docs,man,node_modules/node-gyp}
 
 ## 下载
 
-- Release：<https://github.com/johnson020202/deepseek-harness-android/releases/tag/v0.2.0-rc.2-android.1>（私有仓库，需登录）
-- `app-debug.apk` 90,303,877 bytes，SHA256 `82935064c949eccf40b755312c9555e287a6ea5259e58038f120a636abaac8b1`
-- `adb install -r -t app-debug.apk`
+- 最新 Release（每次版本迭代都会发布）：<https://github.com/johnson020202/deepseek-harness-android/releases/latest>
+- 仓库为私有，需登录 GitHub。远程机器取包：
+
+```bash
+gh release download -R johnson020202/deepseek-harness-android -p '*.apk'
+# 或直链（需 token）
+curl -L -H "Authorization: token $GH_TOKEN" \
+  https://github.com/johnson020202/deepseek-harness-android/releases/latest/download/dsh-android-<version>.apk -o dsh.apk
+```
+
+- 资产为 `dsh-android-<version>.apk` 与同名 `.sha256`，单文件直接安装：
+  `adb install -r -t dsh-android-<version>.apk`
+
+## 发版
+
+`tools/release.sh` 一条命令完成：版本自增（`-android.N` 与 `versionCode`）→ 重打运行时 → 编译 → 提交 → 打 tag `v<version>` → 推送 → GitHub Release 上传 APK 与 sha256。
+
+```bash
+tools/release.sh                    # 默认 android 位 +1
+tools/release.sh --bump none        # 不改版本，重发当前构建
+tools/release.sh --skip-package     # 运行时未变时跳过重打
+tools/release.sh --no-push          # 只本地构建提交
+```
+
+认证读 `~/.gh_token`（或已导出的 `GH_TOKEN`），token 不写入仓库与 git 配置。版本号只增不减，每次出包都必须发版，保证远程随时可下载。
 
 ## 已验证（真机 Mi 10 Pro / arm64 / Android 17）
 

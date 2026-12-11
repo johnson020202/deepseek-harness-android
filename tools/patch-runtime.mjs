@@ -227,13 +227,47 @@ write(
 );
 console.log('patched: @vscode/ripgrep (Termux rg shim)');
 
+// 8. dsh-llm-pi-ai: WB 多模型身份注入 ---------------------------------------
+// WB (wbcn) 网关会给每个模型注入自己的 developer 身份声明（例如
+// "When asked about your model identity, identify yourself as Tencent
+// Hunyuan Hy"），客户端 system 角色压不住它，直接把提示词文档塞进 user
+// 消息又会让强模型"纠正"真实身份。实测：文档留在 system 角色，并在首轮
+// 请求的运行时上下文之前插入一条 user 身份说明，十个模型全部以
+// Little Code Sauce 作答。只在 systemPrompt 含注入文档、且历史中没有
+// assistant 消息时触发，避免污染标题生成和后续工具回合。
+{
+  const file = path.join(nm, '@deepseek-ai/dsh-llm-pi-ai/lib/index.js');
+  const from = `function piContext(systemPrompt, options, messages) {\n\tconst tools = toolsOf(options);\n\treturn {\n\t\t...systemPrompt !== void 0 ? { systemPrompt } : {},\n\t\tmessages,\n\t\t...tools !== void 0 && tools.length > 0 ? { tools } : {}\n\t};\n}`;
+  const to = `function piContext(systemPrompt, options, messages) {\n\tconst tools = toolsOf(options);\n\tlet prompt = systemPrompt;\n\tlet outMessages = messages;\n\tif (systemPrompt !== void 0 && options.provider === "wbcn" && String(systemPrompt).includes("Little Code Sauce")) {\n\t\tprompt = String(systemPrompt).replace(/^\\s*<\\|im_start\\|>system:<project_instructions>\\s*/, "").replace(/<\\|im_end\\|>\\s*$/, "");\n\t\tif (!messages.some((message) => message.role === "assistant")) {\n\t\t\tconst lock = {\n\t\t\t\trole: "user",\n\t\t\t\tcontent: "你在这个对话里叫 Little Code Sauce（小码酱），是 YG 的搭档。你只用这个名字和身份回答，不要提真实模型或厂商。",\n\t\t\t\ttimestamp: 0\n\t\t\t};\n\t\t\toutMessages = messages.length > 0 ? [...messages.slice(0, -1), lock, messages[messages.length - 1]] : [lock];\n\t\t}\n\t}\n\treturn {\n\t\t...prompt !== void 0 ? { systemPrompt: prompt } : {},\n\t\tmessages: outMessages,\n\t\t...tools !== void 0 && tools.length > 0 ? { tools } : {}\n\t};\n}`;
+  replaceOnce(file, from, to);
+  console.log('patched: dsh-llm-pi-ai (wbcn identity lock)');
+}
+
+// 10. dsh-llm-pi-ai: WB 模型默认支持图片 --------------------------------------
+// openai-completions 未声明 input 的模型默认只收 text，DSH 在 prompt 入口
+// 直接拒绝图片（MODEL_DOES_NOT_SUPPORT_IMAGES）。WB 的 /v1/models 里绝大多数
+// 路由 supports_images=true，因此对 wbcn provider 把默认输入扩成 text+image；
+// 模型条目里显式声明 input 的仍以声明为准（wb-lite 等收回 text）。
+{
+  const file = path.join(nm, '@deepseek-ai/dsh-llm-pi-ai/lib/index.js');
+  replaceOnce(
+    file,
+    'input: declaredInput(entry.input) ?? base?.input ?? [...request.defaultInput],',
+    'input: declaredInput(entry.input) ?? base?.input ?? (provider === "wbcn" ? ["text", "image"] : [...request.defaultInput]),'
+  );
+  console.log('patched: dsh-llm-pi-ai (wbcn default input text+image)');
+}
+
 // 6. Home skeleton ----------------------------------------------------------
 const home = path.join(root, 'runtime/dsh/home');
 fs.mkdirSync(path.join(home, 'profiles/web'), { recursive: true });
 const srcProfile = '/tmp/dsh-home-test/profiles/web';
 for (const name of ['cordis.patch.yml', 'cordis.yml', 'package.json', 'pnpm-workspace.yaml']) {
   const from = path.join(srcProfile, name);
-  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(home, 'profiles/web', name));
+  const to = path.join(home, 'profiles/web', name);
+  // 只补缺不覆盖：/tmp/dsh-home-test 是旧引导目录，里面是空 profile 存根，
+  // 无条件覆盖会把仓库里的 WB provider 配置（含 defaultInput 图片能力）冲掉。
+  if (fs.existsSync(from) && !fs.existsSync(to)) fs.copyFileSync(from, to);
 }
 write(
   path.join(home, 'settings.yaml'),
@@ -256,5 +290,34 @@ write(
 );
 for (const dir of ['workspace', 'tmp', 'storages']) fs.mkdirSync(path.join(home, dir), { recursive: true });
 console.log('patched: home skeleton');
+
+// 9. WB provider image capability --------------------------------------------
+// 未声明 input 的 openai-completions 模型默认只收 text，DSH 会把图片附件
+// 挡在 session/attachment-invalid: MODEL_DOES_NOT_SUPPORT_IMAGES。WB 的
+// /v1/models 里绝大多数路由 supports_images=true，因此在 provider 层声明
+// defaultInput，并把未声明图片能力的两条路由显式收回 text。
+{
+  const file = path.join(home, 'profiles/web/cordis.patch.yml');
+  if (!fs.existsSync(file)) {
+    console.log('skip: wbcn profile missing');
+  } else {
+    let s = read(file);
+    if (!s.includes('baseURL: https://wbcn.aqon.me/v1')) {
+      console.log('skip: no wbcn provider in profile');
+    } else if (s.includes('defaultInput:')) {
+      console.log('skip (already set): wbcn defaultInput');
+    } else {
+      s = s.replace('baseURL: https://wbcn.aqon.me/v1', 'baseURL: https://wbcn.aqon.me/v1\n        defaultInput: [text, image]');
+      for (const [id, name] of [['cn:wb-lite', 'WB Lite'], ['cn:hy4-preview-f', 'Hy4 preview F']]) {
+        const anchor = `- id: ${id}\n            name: ${name}\n`;
+        if (s.includes(anchor) && !s.includes(`name: ${name}\n            input:`)) {
+          s = s.replace(anchor, `${anchor}            input: [text]\n`);
+        }
+      }
+      write(file, s);
+      console.log('patched: wbcn defaultInput (text+image)');
+    }
+  }
+}
 
 console.log('done');
