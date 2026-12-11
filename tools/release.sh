@@ -108,12 +108,14 @@ if [ ! -f "app-shell/app/src/main/assets/runtime/runtime-payload.bin" ]; then
 fi
 
 # ---- 编译 -------------------------------------------------------------------
-echo "==> 编译 debug APK"
-( cd app-shell && JAVA_HOME="${JAVA_HOME:-$JAVA_HOME_DEFAULT}" ./gradlew :app:assembleDebug --console=plain )
+# 总是 clean：AGP 增量打包遇到大文件增删会留下 40MB 级空洞（逻辑体积翻倍），
+# clean 后按顺序重写 zip 才能保证 APK 体积真实。
+echo "==> 编译 debug APK（clean build）"
+( cd app-shell && JAVA_HOME="${JAVA_HOME:-$JAVA_HOME_DEFAULT}" ./gradlew :app:clean :app:assembleDebug --console=plain )
 
 [ -f "$APK_OUT" ] || { echo "未找到 $APK_OUT" >&2; exit 1; }
-built_name="$(python3 -c "import json,sys;d=json.load(open('$META_OUT'));print(d['elements'][0]['attributes']['versionName'])" 2>/dev/null || true)"
-built_code="$(python3 -c "import json;d=json.load(open('$META_OUT'));print(d['elements'][0]['attributes']['versionCode'])" 2>/dev/null || true)"
+built_name="$(python3 -c "import json;print(json.load(open('$META_OUT'))['elements'][0]['versionName'])" 2>/dev/null || true)"
+built_code="$(python3 -c "import json;print(json.load(open('$META_OUT'))['elements'][0]['versionCode'])" 2>/dev/null || true)"
 if [ -n "$built_name" ] && [ "$built_name" != "${version}-debug" ]; then
   echo "APK 版本不匹配: 期望 ${version}-debug，实际 $built_name" >&2
   exit 1
@@ -160,6 +162,18 @@ if [ "$NO_PUSH" = "1" ]; then
 fi
 
 CRED=(-c credential.helper= -c "credential.helper=!f() { echo username=johnson020202; echo \"password=\$GH_TOKEN\"; }; f")
+
+echo "==> 同步远端 main"
+git "${CRED[@]}" fetch origin main
+if ! git merge-base --is-ancestor origin/main HEAD; then
+  echo "==> 本地落后远端，先 rebase"
+  git rebase origin/main || { echo "rebase 有冲突，解决后重新执行本脚本" >&2; exit 1; }
+fi
+if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+  echo "远端已存在 tag $tag，版本号必须递增后再发版" >&2
+  exit 1
+fi
+
 echo "==> 推送 main 与 $tag"
 git "${CRED[@]}" push origin main
 git "${CRED[@]}" push origin "$tag"
