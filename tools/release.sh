@@ -207,24 +207,40 @@ else
     echo
     echo '```bash'
     echo "gh release download ${tag} -R ${REPO} -p '*.apk'"
-    echo "# 或（已登录 gh）："
-    echo "curl -L -H \"Authorization: token \$GH_TOKEN\" \\"
-    echo "  https://github.com/${REPO}/releases/download/${tag}/$(basename "$asset") -o $(basename "$asset")"
     echo '```'
+    echo
+    echo "私有仓库的浏览器直链对未登录请求返回 404；脚本用 \`gh\`，或调用 API 资产接口（\`Accept: application/octet-stream\` + \`Authorization\` 头）。"
   } > "$notes_tmp"
 fi
 
 if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then
   echo "==> Release $tag 已存在，覆盖资产"
-  gh release upload "$tag" "$asset" "$asset.sha256" -R "$REPO" --clobber
 else
-  gh release create "$tag" "$asset" "$asset.sha256" -R "$REPO" \
+  # 先只建 Release（不带宽资产），APK 单独上传并重试；大文件一次上传失败不至于把整条流水线打回。
+  gh release create "$tag" -R "$REPO" \
     --title "DSH Android ${version} (debug)" --notes-file "$notes_tmp"
+fi
+
+upload_ok=0
+for attempt in 1 2 3; do
+  echo "==> 上传资产（第 $attempt 次）"
+  if gh release upload "$tag" "$asset" "$asset.sha256" -R "$REPO" --clobber; then
+    upload_ok=1
+    break
+  fi
+  echo "上传失败（第 $attempt 次），30s 后重试" >&2
+  sleep 30
+done
+if [ "$upload_ok" != "1" ]; then
+  echo "APK 上传连续失败。Release 已建、tag 已推；修复网络后执行：" >&2
+  echo "  gh release upload $tag $asset $asset.sha256 -R $REPO --clobber" >&2
+  rm -f "$notes_tmp"
+  exit 1
 fi
 rm -f "$notes_tmp"
 
 echo
 echo "==> 完成"
 echo "    下载页: https://github.com/${REPO}/releases/tag/${tag}"
-echo "    直链:   https://github.com/${REPO}/releases/download/${tag}/$(basename "$asset")"
+echo "    远程取包: gh release download ${tag} -R ${REPO} -p '*.apk'"
 gh release view "$tag" -R "$REPO" --json assets --jq '.assets[] | "    " + .name + "  " + (.size|tostring) + " bytes"'

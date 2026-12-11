@@ -71,11 +71,9 @@ rm -rf runtime/dsh/node_modules/npm/{docs,man,node_modules/node-gyp}
 
 ```bash
 gh release download -R johnson020202/deepseek-harness-android -p '*.apk'
-# 或直链（需 token）
-curl -L -H "Authorization: token $GH_TOKEN" \
-  https://github.com/johnson020202/deepseek-harness-android/releases/latest/download/dsh-android-<version>.apk -o dsh.apk
 ```
 
+- 私有仓库的 `releases/download/...` 浏览器直链对未登录请求返回 404，脚本/远程机统一走 `gh release download`；也可用 API 资产接口（`Accept: application/octet-stream` + `Authorization` 头）。
 - 资产为 `dsh-android-<version>.apk` 与同名 `.sha256`，单文件直接安装：
   `adb install -r -t dsh-android-<version>.apk`
 
