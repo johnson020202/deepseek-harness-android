@@ -551,6 +551,30 @@ input[type="search"] {
     min-width: 0 !important;
   }
 
+  /* 空会话 hero：右缘工具栏不再溢出，输入卡沉到底部，避免上下大块空白。 */
+  .wSkVaW_headerCorner {
+    margin-right: 0 !important;
+  }
+
+  .wSkVaW_scrollBody:has(.pXSMma_root) {
+    justify-content: flex-start !important;
+  }
+
+  .wSkVaW_composerSeat:has(.pXSMma_root) {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column;
+  }
+
+  .wSkVaW_composerSeat:has(.pXSMma_root) .wSkVaW_composerHero {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+
+  .wSkVaW_composerSeat:has(.pXSMma_root) .uV2eYG_hero {
+    margin-top: auto;
+  }
+
   /* 当前模型不支持图片时的提示条（mobile-extra.js 注入）。 */
   .dsh-image-model-warning {
     margin: 0 0 8px;

@@ -91,6 +91,17 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
 需要说明：`dsh-purge` bundle 配置里 `autoApplyOnStart` 当前为 `false`，runtime 摘要变化后补丁会处于
 pending；本次升级后已手动 `dsh-purge --apply`，`--status` 为 0 pending。
 
+## 移动端空会话与顶栏溢出（android.6）
+
+- 真机截图定位：空会话的 hero 区被 `wSkVaW_scrollBody` 垂直居中，输入卡停在屏幕中部，
+  上下各留下约 196px 空白；同时右下/右上工具栏按钮带 `margin-right:-16px`，在 392px 视口下
+  超出右边界 4px，只剩一个残缺的 `[`。
+- 修复：窄屏下仅对含 `.pXSMma_root` 的空会话把 `wSkVaW_composerSeat` 拉满、输入卡
+  `margin-top:auto` 沉到底部；`wSkVaW_headerCorner` 的负 margin 归零。会话页布局不受影响。
+- 真机实测（392×872 CSS）：空会话 `composerSeat` 56,110,335×675，输入卡 `y=631 h=121`；
+  会话页输入卡仍为 `y=649 h=105`；右上按钮 `x=353..381` 完整落在视口内。
+- 截图：`dist/screenshots/android6-new-session.png`、`dist/screenshots/android6-conversation.png`。
+
 ## 构建
 
 ```bash
@@ -163,6 +174,7 @@ tools/release.sh --no-push          # 只本地构建提交
 认证读 `~/.gh_token`（或已导出的 `GH_TOKEN`），token 不写入仓库与 git 配置。版本号只增不减，每次出包都必须发版，保证远程随时可下载。
 
 ## 已验证（真机 arm64）
+- android.6 空会话：输入卡沉到底部，`composerSeat` 高度 675、输入卡 `y=631`；右上侧栏按钮 `x=353..381` 不再被裁；会话页输入卡位置未回归（`y=649`）。
 - android.5 侧栏抽屉：392×872 视口，展开 `sideW=320`、`mainW=337`，收起 `sideW=56`、`mainW=337`；`scrollWidth=clientWidth=392`，无横向滚动。
 - android.5 返回栈：侧栏打开时 `__dshAndroidBack()` 返回 `"1"` 并收起；根页面返回 `"0"`；设置页、附件菜单、Plugins 全页视图返回后均回到对话（Plugins 视图通过当前会话行恢复）。
 - android.5 header：`padding-left=12px`，标题行宽度 313px（原 257px）。
