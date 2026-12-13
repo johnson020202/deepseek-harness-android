@@ -1,196 +1,312 @@
-/* Liquid glass skin (source: liquid-glass-261211 tokens)
-   - translucent surfaces over a soft gradient stage
-   - occlusion from blur+saturate, 1px specular rim, layered shadows
-   - only surface/edge styling; DSH text tokens stay untouched for contrast */
+/* ============================================================
+   DeepSeek Harness · Restrained Liquid Glass & Elevation System
+   ------------------------------------------------------------
+   Guided by Mobile App UI Spec:
+   - Tier 1 (surface.grounded): content cards, tool outputs, bubbles
+     -> NO blur, NO drop shadow; grouped by tonal fill + 0.5px hairline
+   - Tier 2 (surface.floating): navigation header, sidebar drawer,
+     floating composer dock -> translucent Liquid Glass + specular rim
+   - Tier 3 (surface.overlay): settings sheet, dialogs, menus -> crisp
+     high-contrast elevated surface over dimmed scrim
+   - Graceful degradation under prefers-reduced-transparency / motion
+   - True edge-to-edge #root (100dvh): chrome absorbs insets cleanly
+   ============================================================ */
+
 :root {
-  --dshg-blur: 22px;
-  --dshg-sat: 180%;
-  --dshg-surface: rgba(255, 255, 255, 0.55);
-  --dshg-surface-strong: rgba(255, 255, 255, 0.72);
-  --dshg-rim: rgba(255, 255, 255, 0.65);
-  --dshg-edge: rgba(10, 20, 40, 0.08);
-  --dshg-shadow: 0 12px 32px rgba(16, 28, 56, 0.14), 0 2px 6px rgba(16, 28, 56, 0.08);
-  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
-  --dshg-radius: 18px;
-  --dshg-ease: cubic-bezier(0.23, 1, 0.32, 1);
-}
-[data-ds-dark-theme] {
-  --dshg-surface: rgba(20, 24, 32, 0.55);
-  --dshg-surface-strong: rgba(24, 29, 39, 0.72);
-  --dshg-rim: rgba(255, 255, 255, 0.14);
-  --dshg-edge: rgba(0, 0, 0, 0.4);
-  --dshg-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  --dshg-blur: 24px;
+  --dshg-sat: 185%;
+  --dshg-surface: rgba(250, 251, 253, 0.84);
+  --dshg-surface-strong: rgba(255, 255, 255, 0.90);
+  --dshg-surface-overlay: rgba(255, 255, 255, 0.96);
+  --dshg-rim: rgba(15, 23, 42, 0.085);
+  --dshg-edge: rgba(15, 23, 42, 0.075);
+  --dshg-shadow: 0 8px 26px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --dshg-shadow-overlay: 0 20px 56px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --dshg-radius: 20px;
+  --dshg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Native Android injects exact CSS-pixel clearances into these vars */
+  --dsh-frame-top-clearance: env(safe-area-inset-top, 0px);
+  --dsh-frame-bottom-clearance: env(safe-area-inset-bottom, 0px);
+  --dsh-frame-left-clearance: env(safe-area-inset-left, 0px);
+  --dsh-frame-right-clearance: env(safe-area-inset-right, 0px);
 }
 
-/* Stage: follow DSH palette tokens. The server boot CSS hardcodes #fff and can
-   be stale when the app theme differs from the system, so the stage must never
-   hardcode a light base. The conversation surface paints the token itself. */
-html {
-  background-color: light-dark(#fff, #151517) !important;
+[data-ds-dark-theme],
+body[data-ds-dark-theme] {
+  --dshg-surface: rgba(18, 20, 25, 0.84);
+  --dshg-surface-strong: rgba(24, 27, 34, 0.90);
+  --dshg-surface-overlay: rgba(25, 28, 36, 0.96);
+  --dshg-rim: rgba(255, 255, 255, 0.11);
+  --dshg-edge: rgba(255, 255, 255, 0.075);
+  --dshg-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.22);
+  --dshg-shadow-overlay: 0 24px 64px rgba(0, 0, 0, 0.54), 0 2px 10px rgba(0, 0, 0, 0.30);
+  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
+
+/* ---------- True Full-Bleed Stage (Light #FAFBFD / Dark #111216) ---------- */
+html {
+  background-color: light-dark(#fafbfd, #111216) !important;
+}
+
 body {
-  background-color: var(--dsw-alias-bg-base, light-dark(#fff, #151517)) !important;
+  background-color: var(--dsh-stage-bg, light-dark(#fafbfd, #111216)) !important;
   background-image: none !important;
 }
+
 body[data-ds-dark-theme] {
-  background-color: var(--dsw-alias-bg-base, #151517) !important;
+  --dsw-alias-bg-base: #111216 !important;
+  background-color: #111216 !important;
 }
 
-/* Conversation surface: opaque token base, so a missing/transparent token can
-   never expose the white WebView window behind the page. */
+body:not([data-ds-dark-theme]) {
+  --dsw-alias-bg-base: #fafbfd !important;
+}
+
+/* Conversation & primary surfaces paint the crisp opaque stage token */
 .EvIC1a_root,
 .EvIC1a_scroll,
 .wSkVaW_root,
-.wSkVaW_main {
-  background-color: var(--dsw-alias-bg-base, light-dark(#fff, #151517)) !important;
+.wSkVaW_main,
+.X_2TxG_page {
+  background-color: var(--dsh-stage-bg, var(--dsw-alias-bg-base, light-dark(#fafbfd, #111216))) !important;
   background-image: none !important;
 }
 
-/* Frame stays transparent so the stage shows through. */
-.pI_x6G_frame,
-.bhn1Oq_root {
-  background: transparent !important;
+.pI_x6G_frame {
+  background: var(--dsh-stage-bg, var(--dsw-alias-bg-base)) !important;
 }
 
-/* Sidebar / rail */
-.hHd-Xa_root,
-.hHd-Xa_sidebarCol > div,
-.bhn1Oq_rail {
+/* ---------- Tier 2: Floating Navigation & Drawer Glass ---------- */
+.hHd-Xa_root {
+  background: var(--dshg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  border-right: 1px solid var(--dshg-rim) !important;
+  box-shadow: var(--dshg-shadow-overlay), var(--dshg-inner) !important;
+}
+
+.wSkVaW_header:not(.wSkVaW_headerBlank) {
   background: var(--dshg-surface) !important;
   -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
   backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  border-right: 1px solid var(--dshg-edge);
-  box-shadow: var(--dshg-inner);
+  border-bottom: 0.5px solid var(--dshg-edge) !important;
 }
 
-/* Header bar */
-.wSkVaW_header,
-.wSkVaW_headerRow {
-  background: var(--dshg-surface) !important;
-  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  border-bottom: 1px solid var(--dshg-edge);
-  box-shadow: var(--dshg-inner);
-}
-
-/* Composer card */
+/* Floating Composer Card */
 .uV2eYG_card {
   background: var(--dshg-surface-strong) !important;
-  -webkit-backdrop-filter: blur(calc(var(--dshg-blur) + 4px)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(calc(var(--dshg-blur) + 4px)) saturate(var(--dshg-sat));
+  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
   border: 1px solid var(--dshg-rim) !important;
-  border-radius: 22px !important;
   box-shadow: var(--dshg-shadow), var(--dshg-inner) !important;
 }
 
-/* Menus, popovers, dialogs, panels */
+/* ---------- Tier 3: Overlay Sheets, Dialogs & Menus ---------- */
 [role="menu"],
 [role="listbox"],
 [role="dialog"],
+._dialog_o6lrb_33,
 .VOzbGW_panel,
 .QsffPG_menu,
+._7KE1Ra_menu,
 .dshp-panel {
-  background: var(--dshg-surface-strong) !important;
-  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
+  background: var(--dshg-surface-overlay) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
   border: 1px solid var(--dshg-rim) !important;
   border-radius: var(--dshg-radius) !important;
-  box-shadow: var(--dshg-shadow), var(--dshg-inner) !important;
+  box-shadow: var(--dshg-shadow-overlay), var(--dshg-inner) !important;
 }
 
-/* Tool / command cards read as glass tiles */
-._block_10eou_7,
-._card_10eou_1,
-.bOPqQW_card {
-  background: var(--dshg-surface) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  backdrop-filter: blur(14px) saturate(150%);
-  border: 1px solid var(--dshg-edge) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 6px 18px rgba(16, 28, 56, 0.08), var(--dshg-inner) !important;
-}
-
-/* Controls: spring press, glass rim */
+/* ---------- Tactile Button Response ---------- */
 button,
 [role="button"] {
-  transition: transform 0.22s var(--dshg-ease), background-color 0.2s var(--dshg-ease),
-    box-shadow 0.22s var(--dshg-ease);
-}
-button:active,
-[role="button"]:active {
-  transform: scale(0.975);
-}
-.uV2eYG_add,
-.uV2eYG_primary {
-  border-radius: 12px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.18s var(--dshg-ease), background-color 0.16s ease,
+    border-color 0.16s ease, box-shadow 0.18s ease, opacity 0.16s ease;
 }
 
-/* Live updates pill (injected by mobile-extra.js) */
+button:active:not(:disabled),
+[role="button"]:active:not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+/* ---------- Live Updates Row (Integrated Native-Style Drawer Control) ---------- */
 .dsh-live-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  margin: 6px 8px;
-  padding: 0 12px;
-  border: 1px solid var(--dshg-rim);
-  border-radius: 14px;
-  background: var(--dshg-surface);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  backdrop-filter: blur(16px) saturate(170%);
-  box-shadow: 0 4px 14px rgba(16, 28, 56, 0.1), var(--dshg-inner);
-  color: inherit;
-  font: 12px/1 var(--ds-font-sans, system-ui, sans-serif);
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  text-align: left;
   cursor: pointer;
 }
-.dsh-live-toggle .dsh-live-dot {
+
+.dsh-live-toggle:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+}
+
+.dsh-live-toggle:active {
+  background: var(--dsw-alias-interactive-bg-active, rgba(15, 23, 42, 0.10));
+}
+
+.dsh-live-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dsh-live-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: #8b93a3;
-  box-shadow: 0 0 0 3px rgba(139, 147, 163, 0.18);
-  transition: background 0.2s var(--dshg-ease), box-shadow 0.2s var(--dshg-ease);
+  box-shadow: 0 0 0 3px rgba(139, 147, 163, 0.16);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
+
 .dsh-live-toggle[aria-pressed="true"] .dsh-live-dot {
-  background: #18b981;
-  box-shadow: 0 0 0 3px rgba(24, 185, 129, 0.2), 0 0 10px rgba(24, 185, 129, 0.55);
-}
-.dsh-live-toggle[aria-pressed="false"] {
-  opacity: 0.72;
-}
-.hHd-Xa_collapsed .dsh-live-toggle {
-  justify-content: center;
-  padding: 0;
-}
-.hHd-Xa_collapsed .dsh-live-toggle .dsh-live-label {
-  display: none;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
-/* Collapsed rail: keep a 40px square hit target for the live toggle. */
-.hHd-Xa_collapsed .dsh-live-toggle {
-  width: 40px;
-  height: 40px;
-  margin: 4px;
+.dsh-live-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Edge-to-edge: native Android passes the real system-bar insets into these
-   variables; env() stays as the browser/cutout fallback. The frame shrinks so
-   the bars show the stage color and the sticky composer never paints under the
-   gesture area. */
-:root {
-  --dsh-frame-top-clearance: env(safe-area-inset-top, 0px);
-  --dsh-frame-bottom-clearance: env(safe-area-inset-bottom, 0px);
+/* Crisp native-grade switch pill clearly distinguishing Checked vs Pressed */
+.dsh-live-switch {
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 21px;
+  border-radius: 999px;
+  background: rgba(127, 134, 150, 0.28);
+  transition: background-color 0.2s var(--dshg-ease);
 }
+
+.dsh-live-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.22s var(--dshg-ease);
+}
+
+.dsh-live-toggle[aria-pressed="true"] .dsh-live-switch {
+  background: var(--dsh-accent, #4d6bfe);
+}
+
+.dsh-live-toggle[aria-pressed="true"] .dsh-live-switch::after {
+  transform: translateX(15px);
+}
+
+/* Wide-screen collapsed rail fallback (> 768px) */
+@media (min-width: 769px) {
+  .hHd-Xa_collapsed .dsh-live-toggle {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    justify-content: center;
+    padding: 0;
+    margin: 2px auto;
+  }
+  .hHd-Xa_collapsed .dsh-live-label,
+  .hHd-Xa_collapsed .dsh-live-switch {
+    display: none;
+  }
+}
+
+/* ---------- Edge-to-Edge Full-Bleed #root ---------- */
 html.dsh-android,
 html.dsh-android body {
   height: 100%;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
 }
+
+/* True full-bleed: #root fills 100dvh under status & gesture bars;
+   chrome elements consume --dsh-frame-*-clearance via padding! */
 html.dsh-android #root {
   box-sizing: border-box;
-  height: calc(100% - var(--dsh-frame-top-clearance) - var(--dsh-frame-bottom-clearance));
-  height: calc(100dvh - var(--dsh-frame-top-clearance) - var(--dsh-frame-bottom-clearance));
-  margin-top: var(--dsh-frame-top-clearance);
+  height: 100%;
+  height: 100dvh;
+  margin-top: 0;
+}
+
+/* On desktop/tablet (> 768px) where mobile chrome padding rules don't run,
+   fall back cleanly to top/bottom padding on #root */
+@media (min-width: 769px) {
+  html.dsh-android #root {
+    padding-top: var(--dsh-frame-top-clearance);
+    padding-bottom: var(--dsh-frame-bottom-clearance);
+    padding-left: var(--dsh-frame-left-clearance);
+    padding-right: var(--dsh-frame-right-clearance);
+  }
+}
+
+/* ---------- Graceful Degradation (Reduced Transparency / Low-Perf) ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --dshg-surface: #fafbfd;
+    --dshg-surface-strong: #ffffff;
+    --dshg-surface-overlay: #ffffff;
+  }
+  [data-ds-dark-theme],
+  body[data-ds-dark-theme] {
+    --dshg-surface: #111216;
+    --dshg-surface-strong: #181a20;
+    --dshg-surface-overlay: #1c1f27;
+  }
+  .hHd-Xa_root,
+  .wSkVaW_header,
+  .uV2eYG_card,
+  [role="menu"],
+  [role="listbox"],
+  [role="dialog"],
+  ._dialog_o6lrb_33,
+  .VOzbGW_panel,
+  .QsffPG_menu,
+  ._7KE1Ra_menu,
+  .dshp-panel,
+  .dsh-sidebar-scrim {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role="button"],
+  .dsh-live-dot,
+  .dsh-live-switch,
+  .dsh-live-switch::after {
+    transition: none !important;
+  }
+  button:active,
+  [role="button"]:active {
+    transform: none !important;
+  }
 }

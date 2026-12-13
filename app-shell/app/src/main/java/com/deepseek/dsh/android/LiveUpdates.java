@@ -203,7 +203,8 @@ final class LiveUpdates {
         PendingIntent content = PendingIntent.getActivity(context, 1, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF4D6BFE)
                 .setContentTitle("DeepSeek Harness")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))

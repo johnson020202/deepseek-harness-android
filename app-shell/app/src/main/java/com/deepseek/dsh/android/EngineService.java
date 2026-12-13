@@ -183,7 +183,8 @@ public final class EngineService extends Service {
         PendingIntent pending = PendingIntent.getActivity(
                 this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF4D6BFE)
                 .setContentTitle("DeepSeek Harness")
                 .setContentText(text)
                 .setContentIntent(pending)

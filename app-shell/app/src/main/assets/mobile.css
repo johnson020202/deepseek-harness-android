@@ -1,42 +1,98 @@
 /* ============================================================
-   deepdive 手机版 UI 优化 v0.3（对应 APK v1.3.1）
+   DeepSeek Harness · Android Mobile Layout & Editorial Polish
    ------------------------------------------------------------
-   v0.2 重写说明（历史）：
-   - 旧版 mobile.css 使用的类名（gdEzaW_/hHd-Xa_/pbvGtq_/qSYn7G_ 等）
-     在真实前端构建中不存在，属"死代码"；本版全部替换为
-     0.1.0-rc.6 真实构建中的类名（_rail_1hk8w、_wrap_1ao1y、
-     _answer_d4nqi、_markdown_1nba0、_block_10eou 等）。
-   - 新增：竖屏适配（原 APK 锁横屏）、鲸鱼蓝皮肤、触摸优化。
-   v0.3 新增（v1.3.1，全部为布局/溢出修复，不删功能）：
-   - 消息操作条多行换行（.p-xYUq_actions flex-wrap）
-   - 标题栏让位三条杠（.wSkVaW_header padding-left:52px）
-   - 正文/输入框扩宽（消息区 padding 32→8px、composer 边距 16/8→4px）
-   - 滚动条不占位（scrollbar-gutter:auto）→ 修输入栏按钮重叠
-   - Bash 工具卡片防横向溢出（pre-wrap + word-break）
-   - 后台任务菜单右对齐（.QsffPG_menu right:0）
-   - 设置页单栏（.VOzbGW_panel 上下排列 + 内容可滚动）
-   - 插件按钮定位到三条杠下方（[data-cordis-badge] fixed 52/8，不动 DOM）
-   注意：类名是运行时插件动态注入的 CSS module 类名，改前先确认真实类名。
+   Design architecture (aligned with Mobile App UI Spec):
+   - Full-width 100vw mobile canvas (reclaims the 56px desktop rail)
+   - True edge-to-edge layout: chrome extends behind system bars while
+     interactive targets stay strictly within WindowInsets clearances
+   - 3-column AppFrame preserved (0px | 1fr | 0px) so the Right Sidebar
+     (Files / Terminal / Preview / Browser) slides in cleanly on mobile
+   - Restrained visual hierarchy: grounded cards with hairlines &
+     whitespace, floating Liquid Glass reserved for navigation & composer
+   - 5-role scalable typography, ≥44px touch targets, explicit focus rings
    ============================================================ */
 
 :root {
-  /* 触摸友好：点击目标最小 44px */
+  /* Semantic brand accent: DeepSeek Cobalt Indigo (WCAG AA >= 4.5:1 with #FFF) */
+  --dsh-accent: #3b5bf5;
+  --dsh-accent-hover: #4d6bfe;
+  --dsh-accent-active: #2e4be0;
+  --dsh-accent-soft: rgba(59, 91, 245, 0.11);
+  --dsh-accent-ring: rgba(59, 91, 245, 0.24);
+
+  --dsw-alias-brand-primary: var(--dsh-accent) !important;
+  --dsw-alias-brand-primary-hover: var(--dsh-accent-hover) !important;
+  --dsw-alias-brand-primary-active: var(--dsh-accent-active) !important;
+  --dsw-alias-button-primary-fill: var(--dsh-accent) !important;
+  --dsw-alias-button-primary-hover: var(--dsh-accent-hover) !important;
+  --dsw-alias-label-primary-foreground: #ffffff !important;
+  --dsw-alias-button-info-fill: var(--dsh-accent) !important;
+  --dsw-alias-button-info-hover: var(--dsh-accent-hover) !important;
+
+  /* Semantic typography roles (rem-based to follow Android font scale) */
+  --dsh-type-page-title: 1.375rem;    /* ~22px */
+  --dsh-type-section-title: 0.9375rem;/* ~15px */
+  --dsh-type-body: 0.96875rem;        /* ~15.5px */
+  --dsh-type-caption: 0.78125rem;     /* ~12.5px */
+  --dsh-type-metric: 1.875rem;        /* ~30px */
+
+  /* Touch & radius rhythm */
   --ds-mobile-tap: 44px;
-  /* 鲸鱼蓝皮肤（与桌面版 deepdive 一致） */
-  --dsw-alias-brand-primary: #4D6BFE !important;
-  --dsw-alias-brand-primary-hover: #5B7CFF !important;
-  --dsw-alias-brand-primary-active: #3D5AE8 !important;
-}
-[data-ds-dark-theme] {
-  --dsw-alias-brand-primary: #4D6BFE !important;
-  --dsw-alias-brand-primary-hover: #5B7CFF !important;
-  --dsw-alias-brand-primary-active: #3D5AE8 !important;
+  --dsh-radius-card: 16px;
+  --dsh-radius-composer: 24px;
+  --dsh-radius-sheet: 24px;
+  --dsh-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Grounded & hairline tokens (Light) */
+  --dsh-stage-bg: #fafbfd;
+  --dsh-grounded-bg: #f3f5f9;
+  --dsh-grounded-elevated: #ffffff;
+  --dsh-hairline: rgba(15, 23, 42, 0.08);
+  --dsh-hairline-strong: rgba(15, 23, 42, 0.13);
+  --dsh-bubble-bg: #eef2ff;
+  --dsh-bubble-border: rgba(77, 107, 254, 0.12);
+  --dsh-error-bg: rgba(239, 68, 68, 0.065);
+  --dsh-error-border: rgba(239, 68, 68, 0.22);
+  --dsh-warn-bg: rgba(245, 158, 11, 0.09);
+  --dsh-warn-border: rgba(245, 158, 11, 0.28);
 }
 
-/* ---------- 基础触摸优化 ---------- */
+[data-ds-dark-theme],
+body[data-ds-dark-theme] {
+  --dsh-accent: #6d8aff;
+  --dsh-accent-hover: #809aff;
+  --dsh-accent-active: #4d6bfe;
+  --dsh-accent-text: #97b0ff;
+  --dsh-accent-soft: rgba(94, 123, 255, 0.16);
+  --dsh-accent-ring: rgba(109, 138, 255, 0.30);
+
+  --dsw-alias-brand-primary: #3b5bf5 !important;
+  --dsw-alias-brand-primary-hover: #4d6bfe !important;
+  --dsw-alias-brand-primary-active: #2e4be0 !important;
+  --dsw-alias-button-primary-fill: #3b5bf5 !important;
+  --dsw-alias-button-primary-hover: #4d6bfe !important;
+  --dsw-alias-label-primary-foreground: #ffffff !important;
+  --dsw-alias-button-info-fill: #3b5bf5 !important;
+  --dsw-alias-button-info-hover: #4d6bfe !important;
+
+  /* Grounded & hairline tokens (Dark — tonal steps, no heavy shadows) */
+  --dsh-stage-bg: #111216;
+  --dsh-grounded-bg: #181a20;
+  --dsh-grounded-elevated: #1e2129;
+  --dsh-hairline: rgba(255, 255, 255, 0.075);
+  --dsh-hairline-strong: rgba(255, 255, 255, 0.13);
+  --dsh-bubble-bg: #1e2640;
+  --dsh-bubble-border: rgba(112, 139, 255, 0.18);
+  --dsh-error-bg: rgba(242, 90, 90, 0.10);
+  --dsh-error-border: rgba(242, 90, 90, 0.28);
+  --dsh-warn-bg: rgba(247, 173, 49, 0.11);
+  --dsh-warn-border: rgba(247, 173, 49, 0.30);
+}
+
+/* ---------- Touch, Focus & Scroll Foundations ---------- */
 button,
 [role="button"],
-.icon-btn,
+a,
 input,
 select,
 textarea {
@@ -44,427 +100,233 @@ textarea {
   touch-action: manipulation;
 }
 
-/* 16px 防止聚焦时页面缩放 */
+button:focus-visible,
+[role="button"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="option"]:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--dsh-accent) !important;
+  outline-offset: 2px !important;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: none !important;
+  border-color: var(--dsh-accent) !important;
+  box-shadow: 0 0 0 3px var(--dsh-accent-ring) !important;
+}
+
+/* Prevent accidental zoom on input focus in WebView */
 textarea,
 input[type="text"],
-input[type="search"] {
-  font-size: 16px !important;
+input[type="search"],
+input[type="password"],
+[contenteditable="true"] {
+  font-size: 16px;
 }
 
-/* 触屏滚动条更细 */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 3px;
+  height: 3px;
 }
 ::-webkit-scrollbar-thumb {
-  border-radius: 4px;
+  background: rgba(127, 134, 150, 0.28);
+  border-radius: 999px;
 }
 
-/* ---------- 真实类名适配 ---------- */
-
-/* 输入框/搜索框：加大点击与输入区 */
-._wrap_1ao1y_1 {
-  height: 44px;
-  min-height: 44px;
-  border-radius: 12px;
-  padding: 0 12px;
-}
-._input_1ao1y_25 {
-  font-size: 16px !important;
-  line-height: 28px;
-}
-
-/* 侧栏图标行：图标项触屏友好 */
-._rail_1hk8w_10 {
-  gap: 12px;
-}
-._item_1hk8w_28 {
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
-}
-._thumbnail_1hk8w_35 {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-}
-
-/* 菜单项：点击区加大 */
-._item_19372_91 {
-  min-height: 40px;
-}
-._label_19372_123 {
-  padding: 6px 4px;
-}
-
-/* 消息/回答内容：移动端全宽阅读，不挤压 */
-._answer_d4nqi_19,
-._markdown_1r4m5_5,
-._content_biesw_99 {
-  max-width: 100% !important;
-}
-
-/* 工具调用卡片：全宽 + 可读性 */
-._block_10eou_7,
-._output_10eou_162,
-._command_10eou_122 {
-  max-width: 100% !important;
-}
-
-/* 表格：窄屏可横向滚动
-   注：类名哈希随前端构建变化（_tableScroll_1nba0 → _tableScroll_1r4m5），
-   改用属性选择器匹配，避免前端更新后失效；同时覆盖前端 md-table-wide
-   的「hover 才显示滚动条」设计——触屏设备没有 hover，滚动条永远隐藏
-   导致宽表格无法横向滑动。移动端始终允许横向滚动。 */
+/* Wide Markdown tables: always swipeable horizontally on touch devices */
 [class*="tableScroll"],
 .md-table-wide {
   max-width: 100% !important;
   overflow-x: auto !important;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
-  padding-bottom: 0 !important;
+  padding-bottom: 2px !important;
 }
 
-/* 图片画廊：间距收紧 */
-._gallery_nrncx_1 {
-  gap: 8px;
-}
-
-/* 空状态 / 引导卡：宽度自适应 */
-._illustration_rcb0a_39,
-._card_9gj4p_13 {
-  max-width: 100% !important;
-}
-
-/* ============ 竖屏专项适配 ============ */
-@media (orientation: portrait) {
-  html,
-  body {
-    font-size: 15.5px;
-  }
-
-  /* 会话/回答内容宽度：竖屏给足空间 */
-  ._answer_d4nqi_19,
-  ._markdown_1r4m5_5 {
-    width: 100%;
-    max-width: 100% !important;
-  }
-
-  /* 工具卡片、代码块：竖屏不横向溢出 */
-  ._block_10eou_7,
-  ._output_10eou_162,
-  ._content_biesw_99 {
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-
-  /* 底部输入区：触摸目标更大、更易点击 */
-  ._wrap_1ao1y_1 {
-    height: 48px;
-    border-radius: 14px;
-  }
-  ._input_1ao1y_25 {
-    font-size: 16px !important;
-  }
-
-  /* 侧栏图标：竖屏下略收紧，避免挤占内容 */
-  ._rail_1hk8w_10 {
-    gap: 8px;
-  }
-  ._item_1hk8w_28 {
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
-  }
-  ._thumbnail_1hk8w_35 {
-    width: 44px;
-    height: 44px;
-  }
-}
-
-/* ============ 设置页移动端优化（基于真机截图） ============ */
-@media (max-width: 1100px) {
-  /* 左侧设置菜单：项更高、标签更清晰 */
-  ._item_19372_91 {
-    min-height: 46px;
-  }
-  ._itemLabel_19372_173 {
-    font-size: 15px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  ._label_19372_123 {
-    padding: 8px 6px;
-  }
-  ._separator_19372_81 {
-    margin: 6px 0;
-  }
-
-  /* 设置说明文字：行距舒展，不再挤成竖排 */
-  p,
-  li,
-  dd,
-  dt {
-    line-height: 1.75;
-  }
-
-  /* 顶部操作按钮（如"打开配置文件"）更大更好点 */
-  ._button_kz6gm_4 {
-    min-height: 40px;
-    padding: 8px 14px;
-  }
-}
-
-/* ============ 横屏矮屏（窄高度）优化 ============ */
-@media (max-height: 520px) and (orientation: landscape) {
-  html,
-  body {
-    font-size: 14.5px;
-  }
-  ._rail_1hk8w_10 {
-    gap: 8px;
-  }
-  ._item_1hk8w_28,
-  ._thumbnail_1hk8w_35 {
-    flex-basis: 44px;
-    width: 44px;
-    height: 44px;
-  }
-}
-
-/* ============ 窄屏：AI 消息操作条分多行 ============
-   MessageIconActions（复制/赞踩/分支/时间/耗时/token）原为一行
-   flex（height:28px、文字 nowrap），窄屏下会伸出屏幕；
-   改为允许换行：时间/耗时为整体单元，放不下就折到下一行。
-   !important 是为了压过插件运行时注入的同名规则（注入顺序在后）。 */
-@media (max-width: 640px) {
-  .p-xYUq_actions {
-    flex-wrap: wrap !important;
-    height: auto !important;
-    min-height: 28px;
-    row-gap: 2px;
-  }
-  .p-xYUq_timeStart,
-  .p-xYUq_timeEnd {
-    white-space: normal !important;
-  }
-}
-
-/* ============ 窄屏：会话标题栏给左上角三条杠让位 ============
-   聊天区顶部 header（会话标题/面包屑）默认左 padding 20px，
-   会被 fixed 在左上角（8px 起、宽 36px）的三条杠按钮盖住；
-   窄屏下把标题栏左内边距加大，让标题从三条杠右侧开始。 */
-@media (max-width: 640px) {
-  .wSkVaW_header {
-    padding-left: 52px !important;
-  }
-}
-
-/* ============ 窄屏：正文与输入框扩宽 ============
-   桌面端为三列布局预留了大量左右内缩（消息区 padding 32px、
-   输入框 clearance 16+inset 8 = 24px），窄屏（竖屏/手机横屏）下
-   白白浪费宽度。这里把内缩收小，让正文与输入栏更宽；
-   同时滚动条不预留占位（避免输入栏被压窄导致按钮重叠）。 */
-@media (max-width: 640px) {
-  /* 正文消息区：左右内缩 32px → 8px */
-  .Md3f7G_scroll {
-    padding-left: 8px !important;
-    padding-right: 8px !important;
-  }
-  /* 输入框 dock 更宽：clearance/inset 收小 */
-  .wSkVaW_root {
-    --dsh-composer-side-clearance: 4px !important;
-    --dsh-composer-dock-inset: 4px !important;
-  }
-  /* 滚动条不占宽度，避免压缩输入栏（有会话时按钮重叠的根因） */
-  .wSkVaW_scrollBody,
-  .Md3f7G_scroll {
-    scrollbar-gutter: auto !important;
-  }
-  /* 工具调用卡片：不贴屏幕左右边缘 */
-  ._block_10eou_7,
-  ._output_10eou_162,
-  ._content_biesw_99 {
-    margin-left: 2px !important;
-    margin-right: 2px !important;
-  }
-}
-
-/* ============ 窄屏：输入栏右侧按钮保持一行且不重叠 ============
-   InputBar 的 trailing 一行排开（审核模式按钮 + 模型名 + token 计量），
-   窄屏下直接换行会让审核按钮掉到下一行、输入框变高；
-   这里保持一行（nowrap），通过压缩模型名宽度与按钮间距避免重叠。 */
-@media (max-width: 640px) {
-  .uV2eYG_trailing,
-  .uV2eYG_modes,
-  .uV2eYG_tools {
-    flex-wrap: nowrap !important;
-  }
-  .uV2eYG_trailing,
-  .uV2eYG_modes {
-    gap: 6px !important;
-  }
-  .uV2eYG_select {
-    max-width: 26vw !important;
-    font-size: 12px !important;
-  }
-}
-
-/* ============ 窄屏：Bash 工具卡片防横向溢出 ============
-   终端卡片里的命令文本/输出行 white-space:pre 不换行，
-   窄屏下会把卡片撑出屏幕；改为可换行（pre-wrap）。 */
-@media (max-width: 640px) {
-  ._command_10eou_122,
-  ._line_10eou_186 {
-    white-space: pre-wrap !important;
-    word-break: break-all;
-  }
-  ._block_10eou_7 {
-    max-width: 100% !important;
-    box-sizing: border-box;
-  }
-}
-
-/* ============ 插件按钮（mobile.js 注入，三条杠下方） ============
-   窄屏下侧边栏里的插件入口不易触达，改为左上角三条杠下方的
-   图标按钮（fixed 定位由 JS 设置）；点击打开插件管理面板。 */
-.dsh-mobile-plugin-btn {
-  display: inline-flex;
+/* ---------- Mobile Header Navigation Buttons (injected by mobile-extra.js) ---------- */
+.dsh-mobile-nav-btn {
+  display: none;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
-  color: var(--dsw-alias-label-secondary, #8b98a9);
+  color: var(--dsw-alias-label-primary, #0f1115);
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  transition: background-color 0.16s ease, transform 0.18s var(--dsh-ease-spring), color 0.16s ease;
 }
-.dsh-mobile-plugin-btn:active {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08));
-  color: var(--dsw-alias-label-primary, #e6edf3);
+
+.dsh-mobile-nav-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
 }
-.dsh-mobile-plugin-btn svg {
+
+.dsh-mobile-nav-btn:active {
+  background: var(--dsw-alias-interactive-bg-active, rgba(15, 23, 42, 0.10));
+  transform: scale(0.94);
+}
+
+.dsh-mobile-nav-btn svg {
+  width: 20px;
+  height: 20px;
   display: block;
-  width: 16px;
-  height: 16px;
 }
 
-/* ============ 窄屏：插件按钮定位到三条杠下方 ============
-   核心渲染的插件按钮（header.utilities 里的 [data-cordis-badge]，
-   单一实例）默认在右上角；CSS position:fixed 挪到左上角三条杠
-   正下方。不动 DOM（按钮留在 #root 内，React 事件委托才有效），
-   只改样式；隐藏宽版按钮文字，只留图标。 */
-@media (max-width: 1024px) {
-  .wSkVaW_headerUtilities [data-cordis-badge] {
-    position: fixed !important;
-    top: 52px !important;
-    left: 8px !important;
-    width: 32px !important;
-    height: 32px !important;
-    margin: 0 !important;
-    padding: 0 6px !important;
-    gap: 4px !important;
-    border-radius: 8px !important;
-    font-size: 12px !important;
-    z-index: 1000 !important;
-    background: transparent !important;
-  }
-  .wSkVaW_headerUtilities [data-cordis-badge] > span {
-    display: none !important;
-  }
-}
-
-/* ============ 窄屏：后台任务菜单不超出屏幕 ============
-   后台任务下拉（.QsffPG_menu）定位 left:0，按钮在右侧时面板
-   向右延伸超出屏幕（任务名被推到屏外）；改为右对齐向左展开。 */
-@media (max-width: 640px) {
-  .QsffPG_menu {
-    left: auto !important;
-    right: 0 !important;
-    max-width: calc(100vw - 24px) !important;
-  }
-}
-
-/* ============ 窄屏：设置页单栏适配 ============
-   设置页（.VOzbGW_panel）默认 800px 左右两栏（nav 188px + 内容），
-   竖屏下内容列被挤到一百多像素、几乎不可用；
-   改为上下排列：导航横排（可横向滚动）在顶部，内容区全宽在下。 */
-@media (max-width: 640px) {
-  .VOzbGW_panel {
-    flex-direction: column !important;
-    width: 100% !important;
-    max-width: calc(100vw - 16px) !important;
-    height: min(800px, calc(100vh - 32px)) !important;
-    border-radius: 16px !important;
-  }
-  .VOzbGW_nav {
-    width: 100% !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 8px !important;
-    padding: 10px 8px 0 !important;
-    overflow-x: auto !important;
-  }
-  .VOzbGW_navTitle {
-    flex: none !important;
-    white-space: nowrap !important;
-  }
-  .VOzbGW_navList {
-    flex-direction: row !important;
-    gap: 4px !important;
-  }
-  .VOzbGW_navCell {
-    flex: none !important;
-    white-space: nowrap !important;
-    height: 36px !important;
-    padding: 6px 12px !important;
-  }
-  .VOzbGW_content {
-    flex: 1 !important;
-    overflow-y: auto !important;
-    min-height: 0 !important;
-  }
-}
-
-/* ============================================================
-   手机端布局统一 + 侧栏抽屉 + 返回栈（android.5）
-   - 收起轨道固定 56px；展开时侧栏 fixed 覆盖，不再把主区挤到
-     113px；主区始终占用轨道右侧的完整宽度。
-   - header 不再为轨道内的三条杠让 52px。
-   - 弹层长描述两行，主控件触控目标不小于 40/44px。
-   ============================================================ */
+/* ---------- Mobile Sidebar Drawer & Full-Width Canvas (<= 768px) ---------- */
 @media (max-width: 768px) {
-  /* 侧栏占位列永远保持收起轨道宽度；展开的侧栏由 fixed 抽屉覆盖。 */
-  .pI_x6G_frame {
-    grid-template-columns: 56px minmax(0, 1fr) !important;
+  /* Show our clean mobile header triggers */
+  .dsh-mobile-nav-btn {
+    display: inline-flex;
   }
+
+  /* 3 explicit columns: 0px left rail | 100vw center | 0px rightbar host.
+     Keeping all 3 columns on row 1 prevents .pI_x6G_rightbarCol from wrapping
+     onto an implicit 0px second row! */
+  .pI_x6G_frame {
+    grid-template-columns: 0px minmax(0, 1fr) 0px !important;
+    grid-template-rows: 100% !important;
+  }
+
   .pI_x6G_sidebarCol {
-    width: 56px !important;
-    min-width: 56px !important;
-    max-width: 56px !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    border-right: none !important;
+    background: transparent !important;
     overflow: visible !important;
   }
 
-  .hHd-Xa_root:not(.hHd-Xa_collapsed) {
+  .pI_x6G_rightbarCol {
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    height: 100% !important;
+    overflow: visible !important;
+  }
+
+  .pI_x6G_centerCol {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Left Sidebar: smooth GPU-composited off-canvas drawer extending edge-to-edge */
+  .hHd-Xa_root {
     position: fixed !important;
-    top: var(--dsh-frame-top-clearance, 0px) !important;
-    bottom: var(--dsh-frame-bottom-clearance, 0px) !important;
+    top: 0 !important;
+    bottom: 0 !important;
     left: 0 !important;
-    width: min(82vw, 320px) !important;
+    width: min(84vw, 328px) !important;
     height: auto !important;
-    z-index: 80 !important;
+    z-index: 90 !important;
+    padding: calc(var(--dsh-frame-top-clearance, 0px) + 10px) 14px calc(var(--dsh-frame-bottom-clearance, 0px) + 12px) !important;
+    border-radius: 0 var(--dsh-radius-sheet) var(--dsh-radius-sheet) 0 !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
-    background: var(--dshg-surface-strong, var(--dsw-alias-bg-base, #fff)) !important;
-    -webkit-backdrop-filter: blur(var(--dshg-blur, 22px)) saturate(var(--dshg-sat, 180%));
-    backdrop-filter: blur(var(--dshg-blur, 22px)) saturate(var(--dshg-sat, 180%));
-    border-right: 1px solid var(--dshg-edge, rgba(10, 20, 40, 0.08));
-    box-shadow: var(--dshg-shadow, 0 12px 32px rgba(0, 0, 0, 0.18));
+    will-change: transform;
+    transition: transform 0.28s var(--dsh-ease-spring), visibility 0s linear 0s !important;
+  }
+
+  .hHd-Xa_root.hHd-Xa_collapsed {
+    transform: translateX(-106%) !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    box-shadow: none !important;
+    transition: transform 0.22s var(--dsh-ease-spring), visibility 0s linear 0.22s !important;
+  }
+
+  .hHd-Xa_root:not(.hHd-Xa_collapsed) {
+    transform: translateX(0) !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  /* Kill desktop white fade strip at bottom of workspace list inside translucent drawer */
+  .bhn1Oq_fade {
+    display: none !important;
+  }
+
+  /* Refine drawer internal hierarchy */
+  .hHd-Xa_logoRow {
+    height: 48px !important;
+    margin-bottom: 10px !important;
+    padding: 4px 2px 4px 6px !important;
+  }
+
+  .hHd-Xa_newSession {
+    min-height: 44px !important;
+    border-radius: 14px !important;
+    margin-bottom: 10px !important;
+    font-weight: 500 !important;
+    background: var(--dsh-grounded-elevated) !important;
+    border: 1px solid var(--dsh-hairline-strong) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  }
+
+  [data-ds-dark-theme] .hHd-Xa_newSession {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-color: var(--dsh-hairline-strong) !important;
+    box-shadow: none !important;
+  }
+
+  .hHd-Xa_panelRow,
+  .YDXeBa_projectRow,
+  .YDXeBa_sessionRow {
+    min-height: 40px !important;
+    height: auto !important;
+    border-radius: 11px !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+
+  .YDXeBa_sessionRow.YDXeBa_selected {
+    background: var(--dsh-accent-soft) !important;
+    color: var(--dsh-accent-text, var(--dsh-accent)) !important;
+    font-weight: 500 !important;
+  }
+
+  /* Hide desktop keyboard shortcut badges (⌘/⌥/^) on touch phones */
+  .hHd-Xa_newSessionShortcut,
+  .geFEbW_entry kbd,
+  .geFEbW_entry [class*="_keys_"],
+  [class*="ShortcutKeys"],
+  [class*="shortcut"] {
+    display: none !important;
+  }
+
+  /* Avoid sticky desktop hover tooltips lingering on touch screens */
+  @media (hover: none) {
+    [role="tooltip"] {
+      display: none !important;
+    }
+  }
+
+  .hHd-Xa_footArea {
+    margin-top: 8px !important;
+    padding-top: 10px !important;
+    border-top: 1px solid var(--dsh-hairline) !important;
+    gap: 4px !important;
+  }
+
+  .hHd-Xa_footerActions {
+    flex-direction: column !important;
+    gap: 4px !important;
+  }
+
+  .VOzbGW_triggerRow {
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  .VOzbGW_trigger {
+    min-height: 44px !important;
+    height: 44px !important;
+    border-radius: 12px !important;
+    padding: 0 10px !important;
   }
 
   html.dsh-sidebar-open,
@@ -472,45 +334,811 @@ input[type="search"] {
     overflow: hidden !important;
   }
 
+  /* Full-bleed drawer scrim (covers behind status bar and gesture bar) */
   .dsh-sidebar-scrim {
     position: fixed;
     inset: 0;
-    z-index: 70;
-    background: rgba(0, 0, 0, 0.36);
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
+    z-index: 80;
+    background: rgba(15, 23, 42, 0.34);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.18s ease;
+    transition: opacity 0.24s ease;
   }
+
+  body[data-ds-dark-theme] .dsh-sidebar-scrim {
+    background: rgba(0, 0, 0, 0.56);
+  }
+
   html.dsh-sidebar-open .dsh-sidebar-scrim {
     opacity: 1;
     pointer-events: auto;
   }
 
-  /* 三条杠在 56px 轨道内部，主区不需要再让 52px。 */
-  .wSkVaW_header {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
-  .wSkVaW_headerRow,
-  .wSkVaW_titleRow,
-  .wSkVaW_titleRow > * {
-    min-width: 0 !important;
-  }
-  .wSkVaW_titleRow {
-    overflow: hidden !important;
-    white-space: nowrap !important;
-    text-overflow: ellipsis !important;
+  /* ---------- Right Sidebar (Files / Terminal / Preview / Browser) Sheet ---------- */
+  .P3OORG_panel[data-sidebar-right-open] {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    z-index: 85 !important;
+    pointer-events: auto !important;
+    background: var(--dsh-stage-bg) !important;
+    padding-top: var(--dsh-frame-top-clearance, 0px) !important;
+    padding-bottom: var(--dsh-frame-bottom-clearance, 0px) !important;
+    box-sizing: border-box !important;
   }
 
-  /* 窄屏弹层：长描述允许两行，弹层内部滚动。 */
+  .P3OORG_panel[data-sidebar-right-open] [data-dockkit-host="dock"],
+  .P3OORG_panel[data-sidebar-right-open] [data-dockkit-empty] {
+    width: 100% !important;
+    max-width: 100vw !important;
+    border-radius: 0 !important;
+  }
+
+  .P3OORG_iconButton {
+    min-width: 40px !important;
+    min-height: 40px !important;
+    border-radius: 12px !important;
+  }
+
+  .geFEbW_entry {
+    border-radius: 16px !important;
+    background: var(--dsh-grounded-bg) !important;
+    border: 0.5px solid var(--dsh-hairline-strong) !important;
+  }
+
+  /* ---------- Top Header Bar (Edge-to-Edge Translucent Glass) ---------- */
+  .wSkVaW_header {
+    padding: calc(var(--dsh-frame-top-clearance, 0px) + 6px) 10px 8px 10px !important;
+    min-height: 0 !important;
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    align-items: center !important;
+    column-gap: 4px !important;
+    position: relative !important;
+    z-index: 20 !important;
+  }
+
+  .wSkVaW_header:has(.wSkVaW_tabs) {
+    padding-bottom: 0 !important;
+  }
+
+  /* Empty session header: airy, borderless, transparent, balanced left/right */
+  .wSkVaW_headerBlank {
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    padding: calc(var(--dsh-frame-top-clearance, 0px) + 6px) 10px 4px 10px !important;
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    align-items: center !important;
+  }
+
+  .wSkVaW_headerBlank .wSkVaW_titleRow {
+    justify-content: flex-end !important;
+    width: 100% !important;
+  }
+
+  .wSkVaW_headerBlank .wSkVaW_headerCorner {
+    justify-self: end !important;
+    margin-left: auto !important;
+  }
+
+  .wSkVaW_headerLeading {
+    grid-area: 1 / 1 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+  }
+
+  .wSkVaW_titleRow {
+    grid-column: 2 !important;
+    min-height: 40px !important;
+    min-width: 0 !important;
+    padding-inline-start: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+  }
+
+  .wSkVaW_titleCluster,
+  .wSkVaW_crumbs {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+  }
+
+  .wSkVaW_crumb {
+    max-width: 100% !important;
+    padding: 4px 6px !important;
+    font-size: 15px !important;
+    letter-spacing: -0.015em !important;
+  }
+
+  .wSkVaW_crumbCurrent {
+    font-weight: 600 !important;
+  }
+
+  .wSkVaW_headerUtilities {
+    margin-left: 4px !important;
+    gap: 4px !important;
+  }
+
+  /* Keep utility/cordis badge inline inside header instead of colliding on top-left */
+  .wSkVaW_headerUtilities [data-cordis-badge] {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    width: auto !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    padding: 0 8px !important;
+    border-radius: 10px !important;
+  }
+
+  .wSkVaW_headerCorner {
+    margin-left: 2px !important;
+    margin-right: 0 !important;
+    gap: 2px !important;
+  }
+
+  .wSkVaW_headerCorner button {
+    width: 40px !important;
+    height: 40px !important;
+    border-radius: 12px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Conversation Tabs (Chat / Trajectory / ...) */
+  .wSkVaW_tabs {
+    grid-column: 1 / -1 !important;
+    gap: 20px !important;
+    margin-top: 4px !important;
+    padding: 0 6px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+
+  .wSkVaW_tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .wSkVaW_tab {
+    min-height: 36px !important;
+    padding: 6px 2px 9px !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    white-space: nowrap !important;
+    flex: none !important;
+  }
+
+  .wSkVaW_tabActive {
+    color: var(--dsh-accent) !important;
+    font-weight: 600 !important;
+  }
+
+  .wSkVaW_tabActive:after {
+    height: 2.5px !important;
+    border-radius: 999px !important;
+    background: var(--dsh-accent) !important;
+  }
+
+  /* ---------- Empty Session Hero & Centered Editorial Presence ---------- */
+  .wSkVaW_root,
+  .wSkVaW_body,
+  .EvIC1a_root,
+  .EvIC1a_scroll,
+  .EvIC1a_column {
+    min-width: 0 !important;
+  }
+
+  .wSkVaW_scrollBody,
+  .Md3f7G_scroll,
+  .EvIC1a_scroll {
+    scrollbar-gutter: auto !important;
+  }
+
+  .wSkVaW_scrollBody:has(.pXSMma_root) {
+    justify-content: flex-start !important;
+    background:
+      radial-gradient(68% 38% at 50% 24%, rgba(77, 107, 254, 0.065) 0%, rgba(77, 107, 254, 0) 100%),
+      var(--dsh-stage-bg) !important;
+  }
+
+  body[data-ds-dark-theme] .wSkVaW_scrollBody:has(.pXSMma_root) {
+    background:
+      radial-gradient(72% 40% at 50% 24%, rgba(94, 123, 255, 0.11) 0%, rgba(94, 123, 255, 0) 100%),
+      var(--dsh-stage-bg) !important;
+  }
+
+  .wSkVaW_composerSeat:has(.pXSMma_root) {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+  }
+
+  .wSkVaW_composerSeat:has(.pXSMma_root) .wSkVaW_composerHero {
+    flex: 1 1 auto !important;
+    justify-content: flex-start !important;
+  }
+
+  .pXSMma_root {
+    padding: 0 14px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .pXSMma_stack {
+    height: 100% !important;
+    gap: 0 !important;
+  }
+
+  .pXSMma_headline {
+    margin: auto 0 !important;
+    padding: 18px 8px 36px !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    text-align: center !important;
+  }
+
+  .pXSMma_fishHitbox {
+    width: 52px !important;
+    height: 52px !important;
+    border-radius: 18px !important;
+    background: var(--dsh-grounded-elevated) !important;
+    border: 1px solid var(--dsh-hairline) !important;
+    box-shadow: 0 6px 20px rgba(77, 107, 254, 0.10), 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  }
+
+  body[data-ds-dark-theme] .pXSMma_fishHitbox {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(255, 255, 255, 0.10) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+  }
+
+  .pXSMma_fish {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  .pXSMma_titleGroup {
+    gap: 8px !important;
+    font-size: 25px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.025em !important;
+    line-height: 1.25 !important;
+  }
+
+  .pXSMma_previewBadge {
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.02em !important;
+    padding: 2px 9px !important;
+    border-radius: 999px !important;
+    background: var(--dsh-accent-soft) !important;
+    color: var(--dsh-accent-text, var(--dsh-accent)) !important;
+    border: 1px solid rgba(77, 107, 254, 0.22) !important;
+    align-self: center !important;
+    margin-top: 0 !important;
+  }
+
+  .pXSMma_body {
+    gap: 10px !important;
+    margin-top: auto !important;
+  }
+
+  /* Workspace + Mode pill bar above empty-session composer */
+  .pXSMma_body > .pXSMma_workspaceRow {
+    padding: 0 2px !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+  }
+
+  .pXSMma_workspace,
+  .cubgiG_seat {
+    min-height: 34px !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    background: var(--dsh-grounded-bg) !important;
+    border: 0.5px solid var(--dsh-hairline) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+  }
+
+  /* ---------- Composer Dock & Card ---------- */
+  .wSkVaW_root {
+    --dsh-composer-side-clearance: 12px !important;
+    --dsh-composer-dock-inset: 4px !important;
+  }
+
+  .wSkVaW_composerSeat {
+    padding-bottom: calc(var(--dsh-frame-bottom-clearance, 0px) + 10px) !important;
+  }
+
+  html.kb-open .wSkVaW_composerSeat {
+    padding-bottom: 8px !important;
+  }
+
+  .uV2eYG_root {
+    padding: 4px 14px 2px !important;
+    box-sizing: border-box !important;
+  }
+
+  .uV2eYG_hero {
+    padding: 0 14px !important;
+    box-sizing: border-box !important;
+  }
+
+  .uV2eYG_card {
+    border-radius: var(--dsh-radius-composer) !important;
+    padding-top: 10px !important;
+    gap: 8px !important;
+    transition: border-color 0.18s ease, box-shadow 0.22s ease !important;
+  }
+
+  .uV2eYG_card:focus-within {
+    border-color: rgba(77, 107, 254, 0.42) !important;
+    box-shadow:
+      0 0 0 3px var(--dsh-accent-ring),
+      var(--dshg-shadow),
+      var(--dshg-inner) !important;
+  }
+
+  .uV2eYG_input {
+    font-size: var(--dsh-type-body) !important;
+    line-height: 1.5 !important;
+    padding: 4px 14px 2px 16px !important;
+  }
+
+  .uV2eYG_placeholder {
+    font-size: var(--dsh-type-body) !important;
+    line-height: 1.5 !important;
+    inset: 4px 14px auto 16px !important;
+  }
+
+  .uV2eYG_row {
+    padding: 4px 10px 10px 10px !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .uV2eYG_trailing,
+  .uV2eYG_modes,
+  .uV2eYG_tools {
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+
+  .uV2eYG_add {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    border-radius: 999px !important;
+    background: var(--dsh-grounded-bg) !important;
+    border: 0.5px solid var(--dsh-hairline) !important;
+  }
+
+  .uV2eYG_primary {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    border-radius: 999px !important;
+    transform: none !important;
+    box-shadow: 0 4px 12px rgba(77, 107, 254, 0.28) !important;
+  }
+
+  .uV2eYG_primary:disabled {
+    box-shadow: none !important;
+    opacity: 0.36 !important;
+  }
+
+  ._7KE1Ra_trigger,
+  .iWlSmW_trigger {
+    min-height: 36px !important;
+    border-radius: 10px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+
+  .uV2eYG_select {
+    max-width: 36vw !important;
+    font-size: 13px !important;
+    height: 34px !important;
+  }
+
+  .uV2eYG_dock {
+    padding-top: 6px !important;
+    font-size: 12px !important;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+  }
+
+  /* ---------- Conversation Reading & Grounded Message Hierarchy ---------- */
+  .EvIC1a_scroll,
+  .Md3f7G_scroll {
+    padding: 14px 16px 20px !important;
+  }
+
+  .EvIC1a_column {
+    max-width: 100% !important;
+  }
+
+  /* User prompt bubble: sculpted soft indigo tint */
+  .Sixlwa_userStack {
+    max-width: 86% !important;
+  }
+
+  .Sixlwa_bubble {
+    background: var(--dsh-bubble-bg) !important;
+    border: 0.5px solid var(--dsh-bubble-border) !important;
+    border-radius: 20px 20px 6px 20px !important;
+    padding: 11px 15px !important;
+    font-size: var(--dsh-type-body) !important;
+    line-height: 1.55 !important;
+  }
+
+  /* Assistant markdown: crisp editorial measure & vertical rhythm */
+  ._markdown_1ypvv_5 {
+    font-size: var(--dsh-type-body) !important;
+    line-height: 1.65 !important;
+  }
+
+  ._markdown_1ypvv_5 p {
+    margin-block: 0.55em !important;
+  }
+
+  ._markdown_1ypvv_5 h1,
+  ._markdown_1ypvv_5 h2,
+  ._markdown_1ypvv_5 h3 {
+    letter-spacing: -0.015em;
+    line-height: 1.35;
+    margin-top: 1.1em;
+    margin-bottom: 0.45em;
+  }
+
+  ._markdown_1ypvv_5 pre,
+  .md-code-block {
+    border-radius: 14px !important;
+    overflow: hidden;
+  }
+
+  /* Message actions wrap gracefully on narrow screens */
+  .p-xYUq_actions {
+    flex-wrap: wrap !important;
+    height: auto !important;
+    min-height: 32px !important;
+    row-gap: 4px !important;
+  }
+
+  .p-xYUq_timeStart,
+  .p-xYUq_timeEnd {
+    white-space: normal !important;
+  }
+
+  /* Turn error: structured grounded alert card (never relying on color alone) */
+  .Sixlwa_turnErrorRow {
+    padding: 12px 14px !important;
+    border-radius: 14px !important;
+    background: var(--dsh-error-bg) !important;
+    border: 1px solid var(--dsh-error-border) !important;
+    gap: 10px !important;
+    margin: 6px 0 !important;
+  }
+
+  .Sixlwa_turnErrorCode {
+    padding: 2px 7px !important;
+    border-radius: 6px !important;
+    background: var(--dsh-error-bg) !important;
+    border: 0.5px solid var(--dsh-error-border) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.03em !important;
+    align-self: center !important;
+  }
+
+  /* Grounded inline cards (Deliverables, Diffs, Attachments, Tools): crisp hairline, 0 shadow */
+  .nyYjTG_file,
+  .hz8-rW_card,
+  .Sixlwa_fileCard,
+  .fsXYAq_card,
+  .cvtE3a_card,
+  .gNWCoW_card {
+    background: var(--dsh-grounded-bg) !important;
+    border: 0.5px solid var(--dsh-hairline-strong) !important;
+    border-radius: var(--dsh-radius-card) !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .Sixlwa_fileCard {
+    width: auto !important;
+    flex: 1 1 200px !important;
+    max-width: 100% !important;
+  }
+
+  /* Model image capability warning banner */
+  .dsh-image-model-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 10px 4px;
+    padding: 9px 12px;
+    border: 1px solid var(--dsh-warn-border);
+    border-radius: 12px;
+    background: var(--dsh-warn-bg);
+    color: var(--dsw-alias-label-primary, inherit);
+    font: 500 12.5px/1.45 var(--dsw-font-family, system-ui, sans-serif);
+  }
+
+  /* ---------- Settings Bottom Sheet (Replaces Cramped Floating Box) ---------- */
+  .VOzbGW_overlay {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  .VOzbGW_mask {
+    inset: 0 !important;
+    background: rgba(15, 23, 42, 0.38) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+    backdrop-filter: blur(6px) !important;
+  }
+
+  body[data-ds-dark-theme] .VOzbGW_mask {
+    background: rgba(0, 0, 0, 0.62) !important;
+  }
+
+  .VOzbGW_panel {
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    height: min(88dvh, calc(100dvh - var(--dsh-frame-top-clearance, 0px) - 16px)) !important;
+    border-radius: var(--dsh-radius-sheet) var(--dsh-radius-sheet) 0 0 !important;
+    border-bottom: none !important;
+    padding-bottom: var(--dsh-frame-bottom-clearance, 0px) !important;
+    position: relative !important;
+  }
+
+  .VOzbGW_nav {
+    width: 100% !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 18px 16px 10px !important;
+    border-bottom: 0.5px solid var(--dsh-hairline) !important;
+    overflow: visible !important;
+  }
+
+  .VOzbGW_navTitle {
+    padding: 0 48px 0 2px !important;
+    font-size: 18px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.02em !important;
+    line-height: 28px !important;
+  }
+
+  .VOzbGW_navList {
+    flex-direction: row !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    padding-bottom: 2px !important;
+    scrollbar-width: none !important;
+  }
+
+  .VOzbGW_navList::-webkit-scrollbar {
+    display: none;
+  }
+
+  .VOzbGW_navCell {
+    flex: none !important;
+    white-space: nowrap !important;
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 0 12px !important;
+    border-radius: 999px !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    border: 0.5px solid transparent !important;
+  }
+
+  .VOzbGW_navCell.VOzbGW_active {
+    background: var(--dsh-accent-soft) !important;
+    color: var(--dsh-accent-text, var(--dsh-accent)) !important;
+    border-color: rgba(77, 107, 254, 0.24) !important;
+  }
+
+  .VOzbGW_content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .VOzbGW_header {
+    height: auto !important;
+    padding: 10px 16px 6px !important;
+    align-items: center !important;
+  }
+
+  /* Float the Settings close button cleanly into top-right of sheet header! */
+  .VOzbGW_close {
+    position: absolute !important;
+    top: 14px !important;
+    right: 14px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    border-radius: 999px !important;
+    background: var(--dsh-grounded-bg) !important;
+    border: 0.5px solid var(--dsh-hairline) !important;
+    z-index: 4 !important;
+  }
+
+  .VOzbGW_actions {
+    margin-left: 0 !important;
+    width: 100% !important;
+    justify-content: flex-start !important;
+  }
+
+  .VOzbGW_options {
+    padding: 4px 16px 24px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Settings rows: remove 48px desktop right padding waste */
+  ._2XZxNq_rowText,
+  .bVCLcG_rowText,
+  .T1PP_q_rowText,
+  .oY77xG_rowText {
+    padding-right: 12px !important;
+  }
+
+  /* Appearance selector: crisp 3-column horizontal grid instead of 3 huge stacked slabs! */
+  ._8HJdBW_cubeRow {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  ._8HJdBW_themeCube {
+    flex: none !important;
+    min-width: 0 !important;
+    min-height: 76px !important;
+    padding: 14px 8px !important;
+    border-radius: 16px !important;
+    gap: 6px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    background: var(--dsh-grounded-bg) !important;
+    border: 1px solid var(--dsh-hairline) !important;
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s var(--dsh-ease-spring) !important;
+  }
+
+  ._8HJdBW_themeCube._8HJdBW_selected {
+    background: var(--dsh-accent-soft) !important;
+    border-color: var(--dsh-accent) !important;
+    color: var(--dsh-accent-text, var(--dsh-accent)) !important;
+  }
+
+  /* Font size stepper arrows: ALWAYS visible on touch screens (no hover required) */
+  .bVCLcG_stepper {
+    min-width: 96px !important;
+    height: 40px !important;
+    padding-right: 26px !important;
+    border-radius: 12px !important;
+  }
+
+  .bVCLcG_arrows {
+    opacity: 1 !important;
+    right: 6px !important;
+    gap: 3px !important;
+  }
+
+  .bVCLcG_arrow {
+    width: 24px !important;
+    height: 16px !important;
+    border-radius: 5px !important;
+  }
+
+  /* ---------- Plugins Page (Full-Width, Unclipped Buttons, Clean Cards) ---------- */
+  .X_2TxG_page {
+    padding: calc(var(--dsh-frame-top-clearance, 0px) + 12px) 16px calc(var(--dsh-frame-bottom-clearance, 0px) + 28px) !important;
+    gap: 20px !important;
+  }
+
+  .X_2TxG_pageHead {
+    padding-top: 4px !important;
+    gap: 10px !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+  }
+
+  .X_2TxG_pageTitle {
+    font-size: var(--dsh-type-page-title) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  .X_2TxG_toolbar {
+    gap: 8px !important;
+    margin-left: auto !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* Fix clipped "+ Add plugin" button wrapping onto 2 lines */
+  .X_2TxG_addButton,
+  .X_2TxG_toolbar button {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    min-height: 38px !important;
+    border-radius: 12px !important;
+  }
+
+  .X_2TxG_cards {
+    gap: 8px !important;
+  }
+
+  .X_2TxG_card {
+    margin: 0 !important;
+    background: var(--dsh-grounded-bg) !important;
+    border: 0.5px solid var(--dsh-hairline) !important;
+    border-radius: 16px !important;
+  }
+
+  .X_2TxG_cardHead {
+    padding: 12px !important;
+    gap: 12px !important;
+  }
+
+  .X_2TxG_cardIcon {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 12px !important;
+    background: var(--dsh-grounded-elevated) !important;
+  }
+
+  .X_2TxG_cardDesc {
+    white-space: normal !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden !important;
+    line-height: 1.45 !important;
+  }
+
+  /* ---------- Menus, Dialogs & Popovers ---------- */
+  ._root_o6lrb_6 {
+    padding: max(20px, var(--dsh-frame-top-clearance, 20px)) 16px max(20px, var(--dsh-frame-bottom-clearance, 20px)) !important;
+  }
+
+  ._dialog_o6lrb_33 {
+    width: min(400px, calc(100vw - 32px)) !important;
+    border-radius: 22px !important;
+  }
+
   [role="menu"],
   [role="listbox"],
   [role="dialog"] {
-    max-height: 70dvh;
+    max-height: 72dvh;
+    max-width: calc(100vw - 24px);
     overflow-y: auto;
   }
+
+  .QsffPG_menu {
+    left: auto !important;
+    right: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+  }
+
   ._3e4SsG_itemDescription {
     white-space: normal !important;
     overflow: visible !important;
@@ -521,74 +1149,59 @@ input[type="search"] {
     line-height: 1.45 !important;
   }
 
-  /* 触控目标：侧栏 44px，主输入区至少 40px（避免窄屏按钮重叠）。 */
-  .hHd-Xa_iconButton,
-  .hHd-Xa_newSession,
-  .hHd-Xa_panelRow,
-  .VOzbGW_navCell,
   [role="menuitem"],
   [role="option"] {
-    min-width: 44px !important;
     min-height: 44px !important;
-  }
-  .uV2eYG_add,
-  .uV2eYG_primary {
-    min-width: 40px !important;
-    min-height: 40px !important;
-  }
-
-  /* 插件 badge 不再落到状态栏。 */
-  .wSkVaW_headerUtilities [data-cordis-badge] {
-    top: calc(var(--dsh-frame-top-clearance, 0px) + 8px) !important;
-  }
-
-  /* 桌面固定宽度在窄屏下要能被压缩，而不是横向溢出。 */
-  .wSkVaW_root,
-  .wSkVaW_body,
-  .EvIC1a_root,
-  .EvIC1a_scroll,
-  .EvIC1a_column {
-    min-width: 0 !important;
-  }
-
-  /* 空会话 hero：右缘工具栏不再溢出，输入卡沉到底部，避免上下大块空白。 */
-  .wSkVaW_headerCorner {
-    margin-right: 0 !important;
-  }
-
-  .wSkVaW_scrollBody:has(.pXSMma_root) {
-    justify-content: flex-start !important;
-  }
-
-  .wSkVaW_composerSeat:has(.pXSMma_root) {
-    display: flex !important;
-    flex: 1 1 auto !important;
-    flex-direction: column;
-  }
-
-  .wSkVaW_composerSeat:has(.pXSMma_root) .wSkVaW_composerHero {
-    flex: 1 1 auto;
-    justify-content: flex-start;
-  }
-
-  .wSkVaW_composerSeat:has(.pXSMma_root) .uV2eYG_hero {
-    margin-top: auto;
-  }
-
-  /* 当前模型不支持图片时的提示条（mobile-extra.js 注入）。 */
-  .dsh-image-model-warning {
-    margin: 0 0 8px;
-    padding: 8px 10px;
-    border: 1px solid rgba(240, 160, 32, 0.35);
-    border-radius: 10px;
-    background: rgba(240, 160, 32, 0.12);
-    color: var(--dsw-alias-label-primary, inherit);
-    font: 12px/1.45 var(--ds-font-sans, system-ui, sans-serif);
+    border-radius: 10px !important;
   }
 }
 
-@media (max-width: 480px) {
-  .hHd-Xa_root:not(.hHd-Xa_collapsed) {
-    width: min(88vw, 320px) !important;
+/* ---------- Large Font / Accessibility Stacking Fallback ---------- */
+@media (max-width: 420px) {
+  ._2XZxNq_row,
+  .bVCLcG_row,
+  .T1PP_q_row,
+  .oY77xG_row {
+    flex-wrap: wrap !important;
+    row-gap: 10px !important;
+  }
+}
+
+/* ---------- Landscape Compact Phone Adaptation ---------- */
+@media (max-height: 520px) and (orientation: landscape) {
+  .wSkVaW_header {
+    padding-top: calc(var(--dsh-frame-top-clearance, 0px) + 4px) !important;
+    padding-bottom: 4px !important;
+  }
+
+  .pXSMma_headline {
+    padding: 8px 8px 14px !important;
+    flex-direction: row !important;
+    gap: 10px !important;
+  }
+
+  .pXSMma_fishHitbox {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .uV2eYG_hero .uV2eYG_input {
+    min-height: 40px !important;
+  }
+
+  .VOzbGW_panel {
+    height: calc(100dvh - var(--dsh-frame-top-clearance, 0px) - 8px) !important;
+  }
+}
+
+/* ---------- Reduced Motion Respect ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .hHd-Xa_root,
+  .dsh-sidebar-scrim,
+  .dsh-mobile-nav-btn,
+  .uV2eYG_card,
+  ._8HJdBW_themeCube {
+    transition: none !important;
+    animation: none !important;
   }
 }

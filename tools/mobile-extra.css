@@ -1,59 +1,69 @@
-/* DeepSeek Harness Android shell additions. */
+/* DeepSeek Harness Android shell additions (injected by MainActivity). */
+
 html.dsh-android,
 html.dsh-android body {
-    overscroll-behavior: none;
-    -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-html.dsh-android body {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-html.dsh-android textarea,
-html.dsh-android input,
-html.dsh-android [contenteditable="true"] {
-    font-size: 16px;
-}
-
-html.dsh-android ::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
-}
-
-html.dsh-android ::-webkit-scrollbar-thumb {
-    background: rgba(127, 127, 127, 0.35);
-    border-radius: 4px;
-}
-
-@media (max-width: 640px) {
-    html.dsh-android [class*="sidebar"] {
-        max-width: 88vw;
-    }
-    html.dsh-android .pI_x6G_sidebarCol {
-        width: 48px !important;
-        min-width: 48px !important;
-    }
-    html.dsh-android .hHd-Xa_root {
-        width: 48px !important;
-    }
-}
-
-/* Direct open/share action injected into deliverable file cards on Android. */
+/* Direct open/share pill injected into workspace deliverable file cards on Android. */
 html.dsh-android .dsh-native-open {
-    pointer-events: auto;
-    flex: none;
-    height: 24px;
-    margin: auto 6px auto 0;
-    padding: 0 9px;
-    border: 0.5px solid var(--dsw-alias-border-l1);
-    border-radius: var(--dsw-radius-sm);
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
-    font: inherit;
-    font-size: 12px;
-    line-height: 22px;
-    cursor: pointer;
+  pointer-events: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  min-width: 54px;
+  margin: auto 4px auto 6px;
+  padding: 0 12px;
+  border: 0.5px solid rgba(77, 107, 254, 0.24);
+  border-radius: 999px;
+  background: var(--dsh-accent-soft, rgba(77, 107, 254, 0.11));
+  color: var(--dsh-accent, #4d6bfe);
+  font: 600 12.5px/1 var(--dsw-font-family, system-ui, sans-serif);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
+
 html.dsh-android .dsh-native-open:active {
-    background: var(--dsw-alias-interactive-bg-active);
+  background: rgba(77, 107, 254, 0.20);
+  transform: scale(0.96);
+}
+
+/* Subtle top mobile bar on Plugins full-page view when conversation header is absent */
+html.dsh-android .dsh-plugins-nav-bar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  html.dsh-android .dsh-plugins-nav-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    margin-bottom: -8px;
+  }
+
+  html.dsh-android .dsh-plugins-back-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 12px 0 8px;
+    border: 0.5px solid var(--dsh-hairline, rgba(15, 23, 42, 0.08));
+    border-radius: 999px;
+    background: var(--dsh-grounded-bg, #f3f5f9);
+    color: var(--dsw-alias-label-primary, inherit);
+    font: 500 13px/1 var(--dsw-font-family, system-ui, sans-serif);
+    cursor: pointer;
+  }
+
+  html.dsh-android .dsh-plugins-back-pill svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
 }
