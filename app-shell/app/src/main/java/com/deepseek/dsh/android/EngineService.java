@@ -39,6 +39,9 @@ public final class EngineService extends Service {
     private static volatile String url;
     private static volatile String error;
     private static volatile boolean starting;
+    private static volatile boolean prepared;
+    static boolean isPrepared() { return prepared; }
+    private TaskObserver observer;
 
     private PowerManager.WakeLock startLock;
     private ScheduledExecutorService watchdog;
@@ -61,6 +64,8 @@ public final class EngineService extends Service {
             startLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DSH::EngineStart");
             startLock.setReferenceCounted(false);
         }
+        observer = new TaskObserver(getApplicationContext());
+        observer.startWatching();
         startWatchdog();
     }
 
@@ -80,13 +85,20 @@ public final class EngineService extends Service {
 
     private void startEngine() {
         final int generation = GENERATION.incrementAndGet();
+        observer.reset();
         starting = true;
+        prepared = false;
         error = null;
         sendState();
         if (startLock != null) startLock.acquire(15 * 60 * 1000L);
         Thread thread = new Thread(() -> {
             try {
-                String readyUrl = DshRuntime.prepareAndStartServer(getApplicationContext());
+                Context app = getApplicationContext();
+                java.io.File root = DshRuntime.prepare(app);
+                if (generation != GENERATION.get()) return;
+                prepared = true;
+                sendState();
+                String readyUrl = DshRuntime.startServer(app, root);
                 if (generation != GENERATION.get()) return;
                 url = readyUrl;
                 starting = false;
@@ -203,6 +215,10 @@ public final class EngineService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (observer != null) {
+            observer.stopWatching();
+            observer.reset();
+        }
         DshRuntime.stopServer();
         if (watchdog != null) watchdog.shutdownNow();
         if (startLock != null && startLock.isHeld()) startLock.release();

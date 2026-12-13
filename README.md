@@ -32,8 +32,15 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
 - 运行中显示计时器（`showChronometer`）、不确定进度条与 `BigTextStyle`；更新节流 1.2 秒。完成时切换为「已结束 · 用时 Ns」，8 秒后自动清除。
 - 侧栏底部「实时动态」默认关闭，保留已明确保存的选择（`dsh_prefs/live_updates_enabled`）。关闭立即撤销任务通知，不影响本地引擎前台服务。
 - 声明 `POST_PROMOTED_NOTIFICATIONS`。Android 16+ 开启时，若置顶被禁用则打开系统通知设置，允许用户自行选择「实时动态」。系统不允许置顶时仅显示普通进度通知；普通通知或「任务进度」渠道被禁用时，侧栏提示「通知受限」。
-- 小米设备在允许置顶、焦点协议 ≥ 3 时附加 `miui.focus.param`，仅带固定任务状态。自定义超级岛模板受系统及小米授权控制；未授权时保留标准通知。调试标记仅放在 debug 清单中。
+- 小米设备检测到焦点协议 ≥ 3 或超级岛支持标识时附加 `miui.focus.param`，仅带固定任务状态。系统分别决定标准置顶和小米模板展示。开启时无任务则显示 15 秒预览，回读通知的系统提升标志，不等于已显示超级岛。
+- 打包时 `tools/task-events.mjs` 在引擎接收 agent/status 和 session/event，原子替换私有状态快照。EngineService 监听文件变动，多个会话全部结束才收起。首份快照前保留 WebSocket 兜底。
 - 页面事件源由 `tools/patch-runtime.mjs` 注入：包住 `window.WebSocket`，解析 `api-session/status` 的 `emit` 与 `turn/start`、`step/start`、`llm/retry`、`step/end`、`turn/end` 事件，转调 `DSHNative.liveActivity()`，不依赖 DOM 文案猜测。
+
+### 设计分支在线更新
+
+侧栏「检查更新」只查询私有仓库的设计版预发布。首次使用在原生对话框配置仅此仓库的 GitHub fine-grained token（Contents: Read-only），用 Android Keystore 加密保存，可在检查结果中移除。令牌不随包分发。完整 APK 在本地验证 SHA-256、包名、递增版本号与签名后交由系统确认安装。安装会中断运行中的任务。
+
+分发约定：每版递增 versionCode；私有 GitHub 预发布 tag 为 `quiet-workspace-<短提交>`，文件名 `dsh-android-quiet-<versionCode>-<短提交>.apk`，附同名 .sha256。两处短提交保持一致；不要设为 Latest。更新器在最近 50 个 Release 中选最高版本号。正式分支不混入此通道。
 
 ### liquid glass
 

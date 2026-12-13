@@ -45,7 +45,7 @@
     var Native = window.DSHNative;
     if (!Native || typeof Native.setLiveUpdates !== 'function') return;
 
-    var btn = null;
+    var btn = null, update = null;
     var ensureQueued = false;
 
     function refresh() {
@@ -63,7 +63,7 @@
     window.__dshRefreshLive = refresh;
 
     function mount() {
-        if (btn && document.body.contains(btn)) return;
+        if (btn && document.body.contains(btn) && update && document.body.contains(update)) return;
         var footer = document.querySelector('.hHd-Xa_footerActions');
         if (!footer) {
             var settings = document.querySelector('button[aria-label="Settings"]');
@@ -83,7 +83,24 @@
                 try { Native.setLiveUpdates(next); } catch (err) { refresh(); }
             });
         }
+        if (!update) {
+            update = document.createElement('button');
+            update.type = 'button';
+            update.className = 'dsh-live-toggle dsh-update';
+            update.title = '检查更新';
+            update.setAttribute('aria-label', update.title);
+            update.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
+                'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>' +
+                '<span class="dsh-live-label">检查更新</span>';
+            update.addEventListener('click', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                Native.checkForUpdates();
+            });
+        }
         footer.appendChild(btn);
+        footer.appendChild(update);
         refresh();
     }
 
@@ -264,7 +281,7 @@
             'button[aria-label*="Close"],button[aria-label*="close"],' +
             'button[aria-label*="关闭"],[data-dshp-close],.dshp-close'
         );
-        if (button) { button.click(); return true; }
+        if (visible(button)) { button.click(); return true; }
         return false;
     }
     window.__dshAndroidBack = function () {
@@ -272,7 +289,11 @@
             var menus = Array.prototype.slice.call(document.querySelectorAll(
                 '[role="menu"],[role="listbox"],[role="dialog"]'
             )).filter(visible);
-            if (menus.length > 0) { pressEscape(); return '1'; }
+            if (menus.length > 0) {
+                var top = menus[menus.length - 1];
+                if (top.getAttribute('role') !== 'dialog' || !clickClose(top)) pressEscape();
+                return '1';
+            }
 
             var sidebar = document.querySelector('.hHd-Xa_root');
             if (sidebar && !sidebar.classList.contains('hHd-Xa_collapsed')
@@ -280,6 +301,11 @@
                 window.__dshSidebarClose();
                 return '1';
             }
+
+            var overlay = Array.prototype.slice.call(document.querySelectorAll(
+                '.VOzbGW_panel,.dshp-panel,[aria-modal="true"],dialog[open]'
+            )).filter(visible).pop();
+            if (overlay && clickClose(overlay)) return '1';
 
             // Full-page views (Plugins, workspace, etc.) replace the chat shell
             // and have no visible Back button. Select the current session row to
@@ -300,7 +326,7 @@
                         ) || document.querySelector('[data-row-key^="session:"]');
                         if (target) {
                             target.click();
-                            setTimeout(closeSidebar, 220);
+                            if (window.__dshSidebarClose) setTimeout(window.__dshSidebarClose, 220);
                         }
                     }, 140);
                     return '1';

@@ -49,7 +49,82 @@ final class LiveUpdates {
     private static boolean running = false;
     private static Runnable clearRunnable;
 
+    // Engine snapshots outlive the browser and aggregate parallel sessions.
+    private static JSONObject engine;
     private LiveUpdates() {}
+
+    static void resetEngine(Context app) {
+        engine = null;
+        cancel(app);
+    }
+
+    static void onEngine(Context app, JSONObject next) {
+        engine = next;
+        if (!isEnabled(app)) return;
+        if (next.optInt("count") > 0) {
+            refreshRunning(app);
+        } else if (running) {
+            onActivity(app, "error".equals(next.optString("state"))
+                    ? "{\"state\":\"done\",\"reason\":\"error\"}" : "{\"state\":\"done\"}");
+        }
+    }
+
+    static void onBrowser(Context app, String json) {
+        if (engine == null) onActivity(app, json);
+    }
+
+    static boolean refreshRunning(Context app) {
+        if (!isEnabled(app)) return false;
+        if (engine != null && engine.optInt("count") > 0) {
+            running = true;
+            long now = System.currentTimeMillis();
+            startedAt = Math.min(now, engine.optLong("startedAt", now));
+            int count = engine.optInt("count");
+            String text = count > 1 ? count + " 个任务运行中" : "正在处理…";
+            if ("retry".equals(engine.optString("state"))) text = "上游重试中…";
+            if ("step".equals(engine.optString("state")) && engine.optInt("step") > 0)
+                text = "正在执行步骤 " + engine.optInt("step");
+            post(app, text, true);
+        } else if (running) {
+            post(app, lastText, true);
+        }
+        return running;
+    }
+
+    /** A short, explicitly labelled preview, never a fabricated running task. */
+    static void preview(Context app) {
+        if (refreshRunning(app)) return;
+        String mode = state(app);
+        if (!"standard".equals(mode) && !"live".equals(mode)) return;
+        ensureChannel(app);
+        Notification.Builder builder = base(app, "实时动态预览 · 15 秒后收起", true)
+                .setCategory(Notification.CATEGORY_PROGRESS).setProgress(0, 0, true)
+                .setUsesChronometer(true).setWhen(System.currentTimeMillis()).setTimeoutAfter(15000);
+        promote(app, builder, "预览中");
+        notify(app, builder);
+        MAIN.postDelayed(() -> {
+            if (!isEnabled(app) || running) return;
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            String result = "未检测到任务通知，请检查通知权限";
+            try {
+                for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+                    if (n.getId() != NOTIFICATION_ID) continue;
+                    // Notification.FLAG_PROMOTED_ONGOING (API 36)
+                    result = (n.getNotification().flags & 0x40000) != 0
+                            ? "系统已提升通知，超级岛显示由系统决定" : "已发出普通通知，系统未标记为实时动态";
+                }
+                android.widget.Toast.makeText(app, result, android.widget.Toast.LENGTH_LONG).show();
+            } catch (RuntimeException ignored) { }
+        }, 1200);
+    }
+
+    private static void promote(Context context, Notification.Builder builder, String chip) {
+        requestPromotion(builder);
+        if (Build.VERSION.SDK_INT >= 36) setShortCriticalText(builder, chip);
+        // HyperOS and AOSP each enforce their own user settings.
+        XiaomiFocus.attach(context, builder, chip);
+    }
 
     static boolean isEnabled(Context context) {
         return prefs(context).getBoolean(KEY_ENABLED, false);
@@ -81,7 +156,9 @@ final class LiveUpdates {
 
     static void setEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
-        if (!enabled) {
+        if (enabled) {
+            ensureChannel(context);
+        } else {
             cancel(context);
         }
     }
@@ -126,6 +203,7 @@ final class LiveUpdates {
                 break;
             }
             case "done": {
+                if (!running) return;
                 String reason = object.optString("reason", "");
                 long elapsed;
                 synchronized (LOCK) {
@@ -173,16 +251,7 @@ final class LiveUpdates {
                 .setUsesChronometer(asRunning)
                 .setProgress(0, 0, asRunning)
                 .setCategory(Notification.CATEGORY_PROGRESS);
-        if (Build.VERSION.SDK_INT >= 36) {
-            // Android decides whether to promote. Never use the vendor path to
-            // override a disabled system switch.
-            requestPromotion(builder);
-            String chip = text.contains("重试") ? "重试中" : "运行中";
-            setShortCriticalText(builder, chip);
-            if ("live".equals(mode)) {
-                XiaomiFocus.attach(context, builder, chip);
-            }
-        }
+        promote(context, builder, text.contains("重试") ? "重试中" : "运行中");
         notify(context, builder);
         if (clearRunnable != null) {
             MAIN.removeCallbacks(clearRunnable);
@@ -212,6 +281,7 @@ final class LiveUpdates {
             running = false;
             startedAt = 0L;
             lastText = "";
+            lastPostAt = 0;
         }
         if (clearRunnable != null) {
             MAIN.removeCallbacks(clearRunnable);
@@ -245,6 +315,7 @@ final class LiveUpdates {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xff087555)
                 .setContentTitle("DeepSeek Harness")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -287,6 +358,7 @@ final class LiveUpdates {
         Bundle extras = new Bundle();
         extras.putBoolean(EXTRA_PROMOTED_ONGOING, true);
         builder.addExtras(extras);
+        if (Build.VERSION.SDK_INT < 36) return;
         try {
             builder.getClass().getMethod("setRequestPromotedOngoing", boolean.class)
                     .invoke(builder, true);

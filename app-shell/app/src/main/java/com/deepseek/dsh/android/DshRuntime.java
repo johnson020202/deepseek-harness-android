@@ -290,6 +290,7 @@ final class DshRuntime {
         env.put("DSH_HOME", home.getAbsolutePath());
         env.put("DSH_WORKSPACE", workspace.getAbsolutePath());
         env.put("DSH_RUNTIME_ROOT", root.getAbsolutePath());
+        env.put("DSH_TASK_STATE", new File(context.getFilesDir(), "task-state.json").getAbsolutePath());
         env.put("DSH_RG_PATH", new File(root, "usr/bin/rg").getAbsolutePath());
         env.put("DSH_PERMISSION_MODE", "danger-full-access");
         env.put("TMPDIR", tmpDir.getAbsolutePath());

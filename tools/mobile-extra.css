@@ -5,6 +5,24 @@ html.dsh-android body {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* Each native action gets its own row; don't squeeze it next to Settings. */
+html.dsh-android .hHd-Xa_footerActions {
+    flex-direction: column;
+    align-items: stretch;
+}
+html.dsh-android .hHd-Xa_root:not(.hHd-Xa_collapsed) .dsh-live-toggle {
+    justify-content: flex-start;
+    width: 100%;
+    padding-inline: 14px;
+    color: var(--quiet-ink);
+}
+html.dsh-android .dsh-live-dot { margin-inline: 4px; }
+html.dsh-android .hHd-Xa_footArea {
+    max-height: 46dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 /* Direct open/share action injected into deliverable file cards on Android. */
 html.dsh-android .dsh-native-open {
     position: relative;

@@ -16,11 +16,23 @@ final class XiaomiFocus {
 
     private XiaomiFocus() {}
 
+    private static boolean hasIsland() {
+        try {
+            Object value = Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String.class, String.class)
+                    .invoke(null, "persist.sys.feature.island", "0");
+            return "1".equals(value) || "true".equals(value);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     static void attach(Context context, Notification.Builder builder, String chip) {
-        if (!"Xiaomi".equalsIgnoreCase(Build.MANUFACTURER)) return;
+        if (!"Xiaomi".equalsIgnoreCase(Build.MANUFACTURER)
+                && !"Redmi".equalsIgnoreCase(Build.BRAND) && !"POCO".equalsIgnoreCase(Build.BRAND)) return;
         try {
             if (Settings.System.getInt(context.getContentResolver(),
-                    "notification_focus_protocol", 0) < 3) return;
+                    "notification_focus_protocol", 0) < 3 && !hasIsland()) return;
 
             // Fixed labels only. Do not put conversation text or file names on the island/AOD.
             JSONObject pic = new JSONObject().put("type", 1).put("pic", ICON);

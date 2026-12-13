@@ -34,12 +34,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
 
@@ -80,15 +75,13 @@ public final class MainActivity extends Activity {
 
     private WebView webView;
     private FrameLayout rootView;
-    private LinearLayout splash;
+    private BootScreen splash;
+    private boolean previewAfterSettings;
+    private AppUpdates updates;
     private int frameTop;
     private int frameBottom;
     private int frameLeft;
     private int frameRight;
-    private ProgressBar progress;
-    private TextView status;
-    private TextView errorView;
-    private Button retry;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermissionRequest;
     private BroadcastReceiver stateReceiver;
@@ -101,7 +94,7 @@ public final class MainActivity extends Activity {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             applyState();
-            if (!pageLoaded) handler.postDelayed(this, 300);
+            if (!pageLoaded && !splash.failed()) handler.postDelayed(this, 300);
         }
     };
 
@@ -117,7 +110,15 @@ public final class MainActivity extends Activity {
         rootView.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        splash = buildSplash();
+        updates = new AppUpdates(this);
+        splash = new BootScreen(this, () -> {
+            handler.removeCallbacks(poll);
+            pageLoaded = loading = false;
+            webView.stopLoading();
+            webView.setVisibility(View.INVISIBLE);
+            EngineService.restart(this);
+            handler.post(poll);
+        });
         rootView.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(rootView);
@@ -128,9 +129,9 @@ public final class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
         }
 
-        // Edge-to-edge: bars stay transparent and the page owns the insets.
-        // The WebView receives them as CSS variables so the layout can shrink
-        // without painting under the gesture area.
+        // The window paints edge-to-edge. Keep even web portals, fixed headers
+        // and plugin iframes inside the top/side cutouts; CSS owns the bottom.
+        applyBarAppearance(true);
         ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
             Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -145,6 +146,12 @@ public final class MainActivity extends Activity {
             // adjustResize already excludes the keyboard; keeping the gesture
             // inset then would leave an extra gap above the keyboard.
             frameBottom = ime.bottom > 0 ? 0 : Math.max(bars.bottom, gestures.bottom);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) webView.getLayoutParams();
+            if (lp.topMargin != frameTop || lp.leftMargin != frameLeft || lp.rightMargin != frameRight) {
+                lp.setMargins(frameLeft, frameTop, frameRight, 0);
+                webView.setLayoutParams(lp);
+            }
+            splash.setPadding(frameLeft, frameTop, frameRight, frameBottom);
             dispatchFrameInsets();
             return windowInsets;
         });
@@ -202,87 +209,11 @@ public final class MainActivity extends Activity {
         if (webView == null) return;
         // Android reports physical pixels. At initial-scale=1 WebView lays out in CSS pixels.
         String js = "(function(){var s=document.documentElement.style,d=window.devicePixelRatio||1;"
-                + "s.setProperty('--dsh-frame-top-clearance',(" + frameTop + "/d)+'px');"
+                + "s.setProperty('--dsh-frame-top-clearance','0px');"
                 + "s.setProperty('--dsh-frame-bottom-clearance',(" + frameBottom + "/d)+'px');"
-                + "s.setProperty('--dsh-frame-left-clearance',(" + frameLeft + "/d)+'px');"
-                + "s.setProperty('--dsh-frame-right-clearance',(" + frameRight + "/d)+'px');})();";
+                + "s.setProperty('--dsh-frame-left-clearance','0px');"
+                + "s.setProperty('--dsh-frame-right-clearance','0px');})();";
         webView.evaluateJavascript(js, null);
-    }
-
-    private LinearLayout buildSplash() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(36), dp(96), dp(36), dp(36));
-        boolean night = isNightMode();
-        box.setBackgroundColor(themeBackground());
-
-        TextView title = new TextView(this);
-        title.setText("DeepSeek Harness");
-        title.setTextSize(26);
-        title.setTextColor(night ? Color.parseColor("#F9FAFB") : Color.parseColor("#111111"));
-        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        box.addView(title);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("本地引擎 · Android");
-        subtitle.setTextSize(13);
-        subtitle.setTextColor(night ? Color.parseColor("#A1A1AA") : Color.parseColor("#666666"));
-        subtitle.setPadding(0, dp(6), 0, 0);
-        box.addView(subtitle);
-
-        progress = new ProgressBar(this);
-        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        progressParams.topMargin = dp(28);
-        box.addView(progress, progressParams);
-
-        status = new TextView(this);
-        status.setText("正在准备本地运行时…");
-        status.setTextSize(13);
-        status.setTextColor(night ? Color.parseColor("#A1A1AA") : Color.parseColor("#666666"));
-        status.setPadding(0, dp(14), 0, 0);
-        box.addView(status);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(210));
-        scrollParams.topMargin = dp(12);
-        errorView = new TextView(this);
-        errorView.setTextSize(11);
-        errorView.setTextColor(Color.parseColor("#B00020"));
-        errorView.setTypeface(android.graphics.Typeface.MONOSPACE);
-        errorView.setVisibility(View.GONE);
-        scroll.addView(errorView);
-        scroll.setVisibility(View.GONE);
-        scroll.setTag("error-scroll");
-        box.addView(scroll, scrollParams);
-
-        retry = new Button(this);
-        retry.setText("重试");
-        retry.setVisibility(View.GONE);
-        retry.setOnClickListener(view -> {
-            resetSplash();
-            EngineService.restart(this);
-            handler.post(poll);
-        });
-        LinearLayout.LayoutParams retryParams = new LinearLayout.LayoutParams(dp(160), dp(46));
-        retryParams.topMargin = dp(18);
-        box.addView(retry, retryParams);
-        return box;
-    }
-
-    private void resetSplash() {
-        pageLoaded = false;
-        loading = false;
-        progress.setVisibility(View.VISIBLE);
-        status.setText("正在启动本地引擎…");
-        status.setVisibility(View.VISIBLE);
-        errorView.setVisibility(View.GONE);
-        errorView.setText("");
-        View scroll = splash.findViewWithTag("error-scroll");
-        if (scroll != null) scroll.setVisibility(View.GONE);
-        retry.setVisibility(View.GONE);
-        webView.setVisibility(View.INVISIBLE);
     }
 
     private void applyState() {
@@ -291,22 +222,17 @@ public final class MainActivity extends Activity {
         if (url != null) {
             loading = true;
             pageLoaded = true;
+            splash.advance(3);
             webView.loadUrl(url);
             webView.setVisibility(View.VISIBLE);
             return;
         }
         String error = EngineService.getError();
         if (error != null) {
-            progress.setVisibility(View.GONE);
-            status.setText("启动失败");
-            errorView.setText(error);
-            errorView.setVisibility(View.VISIBLE);
-            View scroll = splash.findViewWithTag("error-scroll");
-            if (scroll != null) scroll.setVisibility(View.VISIBLE);
-            retry.setVisibility(View.VISIBLE);
+            splash.fail(error);
             return;
         }
-        status.setText(EngineService.isStarting() ? "正在启动本地引擎…" : "正在准备本地运行时…");
+        if (EngineService.isPrepared()) splash.advance(2);
     }
 
     private void configureWebView() {
@@ -352,14 +278,19 @@ public final class MainActivity extends Activity {
             }
 
             @Override public void onPageFinished(WebView view, String url) {
+                if (splash.failed() || !pageLoaded) return;
+                splash.advance(4);
                 splash.setVisibility(View.GONE);
+                applyBarAppearance(isNightMode());
                 injectAssets();
                 dispatchFrameInsets();
             }
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    Log.w(TAG, "main frame error: " + error.getDescription() + " " + request.getUrl());
+                    Log.w(TAG, "main frame error: " + error.getErrorCode());
+                    if (splash.getVisibility() == View.VISIBLE && pageLoaded)
+                        splash.fail("工作区连接失败 · " + error.getErrorCode());
                 }
             }
         });
@@ -474,6 +405,13 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refreshLiveToggle();
+        if (updates != null) updates.resumeInstall();
+        if (previewAfterSettings) {
+            previewAfterSettings = false;
+            LiveUpdates.preview(getApplicationContext());
+        } else {
+            LiveUpdates.refreshRunning(getApplicationContext());
+        }
     }
 
     private void refreshLiveToggle() {
@@ -488,7 +426,11 @@ public final class MainActivity extends Activity {
         if (!enabled || !hasWindowFocus()) return;
 
         String state = LiveUpdates.state(this);
-        if ("live".equals(state) || ("standard".equals(state) && Build.VERSION.SDK_INT < 36)) return;
+        if ("live".equals(state) || ("standard".equals(state) && Build.VERSION.SDK_INT < 36)) {
+            LiveUpdates.preview(getApplicationContext());
+            return;
+        }
+        previewAfterSettings = true;
         // Only a deliberate enable action may open Settings. Never set a system permission.
         Intent settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
@@ -506,6 +448,8 @@ public final class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
             } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
+                previewAfterSettings = false;
+                LiveUpdates.preview(getApplicationContext());
                 Toast.makeText(this, "请在系统设置中查看应用通知权限", Toast.LENGTH_SHORT).show();
             }
         }
@@ -534,10 +478,6 @@ public final class MainActivity extends Activity {
         } catch (Exception exception) {
             Toast.makeText(this, "没有可处理此链接的应用", Toast.LENGTH_SHORT).show();
         }
-    }
-
-    private int dp(int value) {
-        return Math.round(getResources().getDisplayMetrics().density * value);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -692,6 +632,7 @@ public final class MainActivity extends Activity {
                 value -> {
                     boolean handled = value != null
                             && value.replace("\"", "").trim().equals("1");
+                    backPending = false;
                     if (handled) return;
                     if (webView != null && webView.canGoBack()) webView.goBack();
                     else moveTaskToBack(true);
@@ -699,6 +640,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (updates != null) updates.close();
         handler.removeCallbacksAndMessages(null);
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
@@ -722,9 +664,23 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public boolean isAndroid() { return true; }
 
+        @JavascriptInterface public void checkForUpdates() {
+            runOnUiThread(() -> {
+                if (!hasWindowFocus() || isDestroyed() || webView == null) return;
+                String engine = EngineService.getUrl(), page = webView.getUrl();
+                if (engine == null || page == null) return;
+                Uri origin = Uri.parse(engine), current = Uri.parse(page);
+                if ("http".equals(current.getScheme()) && origin.getAuthority() != null
+                        && origin.getAuthority().equals(current.getAuthority())) updates.check();
+            });
+        }
+
         /** 主题桥：状态栏/导航栏图标跟随页面实际调色板。 */
         @JavascriptInterface public void setDarkMode(boolean dark) {
-            runOnUiThread(() -> applyBarAppearance(dark));
+            runOnUiThread(() -> {
+                rootView.setBackgroundColor(dark ? 0xff151517 : Color.WHITE);
+                applyBarAppearance(dark);
+            });
         }
 
         /** 实时动态开关状态（SharedPreferences，跨重启保留）。 */
@@ -739,7 +695,7 @@ public final class MainActivity extends Activity {
         /** live-bridge 上报的任务事件；只接受纯 JSON，解析失败即忽略。 */
         @JavascriptInterface public void liveActivity(String json) {
             // Serialize task updates with switch-off and delayed cancellation.
-            runOnUiThread(() -> LiveUpdates.onActivity(getApplicationContext(), json));
+            runOnUiThread(() -> LiveUpdates.onBrowser(getApplicationContext(), json));
         }
 
         @JavascriptInterface public void share(String text) {

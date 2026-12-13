@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { patchTaskEvents } from './task-events.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +22,8 @@ const home = path.join(runtime, 'dsh/home');
 
 function rm(p) { fs.rmSync(p, { recursive: true, force: true }); }
 function mkdir(p) { fs.mkdirSync(p, { recursive: true }); }
+
+patchTaskEvents(path.join(runtime, 'dsh/node_modules'));
 
 // Clean per-install state from the shipped home.
 for (const name of ['.compile-cache', '.credentials.yaml', '.anonymous-user-id', 'sessions', 'logs', 'storages/workspace.json']) {
