@@ -30,7 +30,9 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
 - 独立渠道 `dsh_live`，通知 ID `1002`；事件 `running` / `update` / `done` / `idle`。
 - 请求 promoted ongoing：写 `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` 字面量，并反射调用 `setRequestPromotedOngoing(true)` 双保险；Android 16+ 再反射 `setShortCriticalText()` 给状态栏胶囊短词。
 - 运行中显示计时器（`showChronometer`）、不确定进度条与 `BigTextStyle`；更新节流 1.2 秒。完成时切换为「已结束 · 用时 Ns」，8 秒后自动清除。
-- 侧栏底部按钮「实时动态」可开关，状态写入 `SharedPreferences`（`dsh_prefs/live_updates_enabled`），重启保留。
+- 侧栏底部「实时动态」默认关闭，保留已明确保存的选择（`dsh_prefs/live_updates_enabled`）。关闭立即撤销任务通知，不影响本地引擎前台服务。
+- 声明 `POST_PROMOTED_NOTIFICATIONS`。Android 16+ 开启时，若置顶被禁用则打开系统通知设置，允许用户自行选择「实时动态」。系统不允许置顶时仅显示普通进度通知；普通通知或「任务进度」渠道被禁用时，侧栏提示「通知受限」。
+- 小米设备在允许置顶、焦点协议 ≥ 3 时附加 `miui.focus.param`，仅带固定任务状态。自定义超级岛模板受系统及小米授权控制；未授权时保留标准通知。调试标记仅放在 debug 清单中。
 - 页面事件源由 `tools/patch-runtime.mjs` 注入：包住 `window.WebSocket`，解析 `api-session/status` 的 `emit` 与 `turn/start`、`step/start`、`llm/retry`、`step/end`、`turn/end` 事件，转调 `DSHNative.liveActivity()`，不依赖 DOM 文案猜测。
 
 ### liquid glass

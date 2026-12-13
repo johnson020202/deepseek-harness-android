@@ -14,7 +14,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.SystemClock;
 
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -53,13 +52,37 @@ final class LiveUpdates {
     private LiveUpdates() {}
 
     static boolean isEnabled(Context context) {
-        return prefs(context).getBoolean(KEY_ENABLED, true);
+        return prefs(context).getBoolean(KEY_ENABLED, false);
+    }
+
+    // A channel called “实时动态” is not the Android system promotion switch.
+    static String state(Context context) {
+        if (!isEnabled(context)) return "off";
+        if (!canNotify(context)) return "blocked";
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return "blocked";
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
+        if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+            return "channelBlocked";
+        }
+        return canPromote(manager) ? "live" : "standard";
+    }
+
+    // Public API from Android 16; compileSdk 35 cannot reference it directly.
+    private static boolean canPromote(NotificationManager manager) {
+        if (Build.VERSION.SDK_INT < 36 || manager == null) return false;
+        try {
+            return Boolean.TRUE.equals(NotificationManager.class
+                    .getMethod("canPostPromotedNotifications").invoke(manager));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     static void setEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
         if (!enabled) {
-            cancel(context, "实时动态已关闭");
+            cancel(context);
         }
     }
 
@@ -92,6 +115,11 @@ final class LiveUpdates {
                 break;
             }
             case "update": {
+                // The user may opt in halfway through a turn, after its start event.
+                if (!running) {
+                    running = true;
+                    startedAt = now;
+                }
                 String text = object.optString("text", "");
                 if (text.isEmpty()) text = "正在处理…";
                 post(context, text, true);
@@ -132,7 +160,11 @@ final class LiveUpdates {
             lastText = text;
             lastPostAt = now;
         }
-        if (!canNotify(context)) return;
+        String mode = state(context);
+        if ("off".equals(mode) || "blocked".equals(mode) || "channelBlocked".equals(mode)) {
+            releaseTaskLock();
+            return;
+        }
         ensureChannel(context);
         acquireTaskLock(context);
         long when = startedAt > 0 ? startedAt : System.currentTimeMillis();
@@ -141,8 +173,16 @@ final class LiveUpdates {
                 .setUsesChronometer(asRunning)
                 .setProgress(0, 0, asRunning)
                 .setCategory(Notification.CATEGORY_PROGRESS);
-        requestPromotion(builder);
-        setShortCriticalText(builder, "运行中");
+        if (Build.VERSION.SDK_INT >= 36) {
+            // Android decides whether to promote. Never use the vendor path to
+            // override a disabled system switch.
+            requestPromotion(builder);
+            String chip = text.contains("重试") ? "重试中" : "运行中";
+            setShortCriticalText(builder, chip);
+            if ("live".equals(mode)) {
+                XiaomiFocus.attach(context, builder, chip);
+            }
+        }
         notify(context, builder);
         if (clearRunnable != null) {
             MAIN.removeCallbacks(clearRunnable);
@@ -159,13 +199,14 @@ final class LiveUpdates {
                 .setUsesChronometer(false)
                 .setProgress(0, 0, false)
                 .setOngoing(false)
+                .setTimeoutAfter(DONE_LINGER_MS)
                 .setCategory(Notification.CATEGORY_STATUS);
         notify(context, builder);
         lastText = text;
         scheduleClear(context);
     }
 
-    private static void cancel(Context context, String text) {
+    private static void cancel(Context context) {
         releaseTaskLock();
         synchronized (LOCK) {
             running = false;
@@ -203,7 +244,7 @@ final class LiveUpdates {
         PendingIntent content = PendingIntent.getActivity(context, 1, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("DeepSeek Harness")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -219,7 +260,7 @@ final class LiveUpdates {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID, "实时动态", NotificationManager.IMPORTANCE_LOW);
+                CHANNEL_ID, "任务进度", NotificationManager.IMPORTANCE_LOW);
         channel.setDescription("任务进行中的常驻进度与计时");
         channel.setShowBadge(false);
         manager.createNotificationChannel(channel);

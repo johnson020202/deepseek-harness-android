@@ -48,16 +48,19 @@
     var btn = null;
     var ensureQueued = false;
 
-    function enabled() {
-        try { return Native.liveUpdatesEnabled() !== false; } catch (e) { return true; }
-    }
-
-    function render(on) {
+    function refresh() {
         if (!btn) return;
-        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var state = 'off';
+        try { state = Native.liveUpdatesState(); } catch (e) { }
         var label = btn.querySelector('.dsh-live-label');
-        if (label) label.textContent = on ? '实时动态' : '动态已关';
+        var caption = state === 'standard' ? '普通进度'
+            : state === 'blocked' || state === 'channelBlocked' ? '通知受限' : '实时动态';
+        btn.title = state === 'off' ? '开启实时动态' : '关闭任务通知 · ' + caption;
+        btn.setAttribute('aria-label', btn.title);
+        btn.setAttribute('aria-pressed', state === 'off' ? 'false' : 'true');
+        if (label) label.textContent = caption;
     }
+    window.__dshRefreshLive = refresh;
 
     function mount() {
         if (btn && document.body.contains(btn)) return;
@@ -71,18 +74,17 @@
             btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'dsh-live-toggle';
-            btn.title = '实时动态通知';
             btn.innerHTML = '<span class="dsh-live-dot"></span><span class="dsh-live-label">实时动态</span>';
             btn.addEventListener('click', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 var next = btn.getAttribute('aria-pressed') !== 'true';
-                try { Native.setLiveUpdates(next); } catch (err) { }
-                render(next);
+                // Native refreshes after persisting the choice and on return from Settings.
+                try { Native.setLiveUpdates(next); } catch (err) { refresh(); }
             });
         }
         footer.appendChild(btn);
-        render(enabled());
+        refresh();
     }
 
     function schedule() {

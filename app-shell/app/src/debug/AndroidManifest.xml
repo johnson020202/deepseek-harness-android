@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Xiaomi focus-template testing only; never included in release builds. -->
+        <meta-data android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG" android:value="true" />
+    </application>
+</manifest>

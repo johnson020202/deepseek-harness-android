@@ -16,6 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -470,6 +471,46 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        refreshLiveToggle();
+    }
+
+    private void refreshLiveToggle() {
+        if (pageLoaded && webView != null && !isDestroyed()) {
+            webView.evaluateJavascript("window.__dshRefreshLive && window.__dshRefreshLive()", null);
+        }
+    }
+
+    private void changeLiveUpdates(boolean enabled) {
+        LiveUpdates.setEnabled(this, enabled);
+        refreshLiveToggle();
+        if (!enabled || !hasWindowFocus()) return;
+
+        String state = LiveUpdates.state(this);
+        if ("live".equals(state) || ("standard".equals(state) && Build.VERSION.SDK_INT < 36)) return;
+        // Only a deliberate enable action may open Settings. Never set a system permission.
+        Intent settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        if ("channelBlocked".equals(state)) {
+            settings.setAction(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, LiveUpdates.CHANNEL_ID);
+        } else if ("standard".equals(state)) {
+            // Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS, API 36.
+            settings.setAction("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS");
+        }
+        try {
+            startActivity(settings);
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            try {
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
+                Toast.makeText(this, "请在系统设置中查看应用通知权限", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
     private void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -520,6 +561,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS) refreshLiveToggle();
         if (requestCode != REQ_MEDIA || pendingPermissionRequest == null) return;
         boolean granted = grantResults.length > 0;
         for (int result : grantResults) if (result != PackageManager.PERMISSION_GRANTED) granted = false;
@@ -686,17 +728,18 @@ public final class MainActivity extends Activity {
         }
 
         /** 实时动态开关状态（SharedPreferences，跨重启保留）。 */
-        @JavascriptInterface public boolean liveUpdatesEnabled() {
-            return LiveUpdates.isEnabled(MainActivity.this);
+        @JavascriptInterface public String liveUpdatesState() {
+            return LiveUpdates.state(MainActivity.this);
         }
 
         @JavascriptInterface public void setLiveUpdates(boolean enabled) {
-            runOnUiThread(() -> LiveUpdates.setEnabled(MainActivity.this, enabled));
+            runOnUiThread(() -> changeLiveUpdates(enabled));
         }
 
         /** live-bridge 上报的任务事件；只接受纯 JSON，解析失败即忽略。 */
         @JavascriptInterface public void liveActivity(String json) {
-            LiveUpdates.onActivity(MainActivity.this, json);
+            // Serialize task updates with switch-off and delayed cancellation.
+            runOnUiThread(() -> LiveUpdates.onActivity(getApplicationContext(), json));
         }
 
         @JavascriptInterface public void share(String text) {
