@@ -82,6 +82,7 @@ public final class MainActivity extends Activity {
     private LinearLayout splash;
     private int frameTop;
     private int frameBottom;
+    private boolean imeVisible;
     private ProgressBar progress;
     private TextView status;
     private TextView errorView;
@@ -137,9 +138,13 @@ public final class MainActivity extends Activity {
                     WindowInsetsCompat.Type.mandatorySystemGestures());
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
             frameTop = bars.top;
-            // adjustResize already excludes the keyboard; keeping the gesture
-            // inset then would leave an extra gap above the keyboard.
-            frameBottom = ime.bottom > 0 ? 0 : Math.max(bars.bottom, gestures.bottom);
+            // Edge-to-edge windows on API 30+ receive IME insets without
+            // resizing. Keep the WebView itself above the IME; older releases
+            // already resize the content view through adjustResize.
+            int keyboard = Build.VERSION.SDK_INT >= 30 ? ime.bottom : 0;
+            view.setPadding(bars.left, 0, bars.right, keyboard);
+            imeVisible = ime.bottom > 0;
+            frameBottom = imeVisible ? 0 : Math.max(bars.bottom, gestures.bottom);
             dispatchFrameInsets();
             return windowInsets;
         });
@@ -195,9 +200,10 @@ public final class MainActivity extends Activity {
 
     private void dispatchFrameInsets() {
         if (webView == null) return;
-        String js = "(function(){var r=document.documentElement;"
-                + "r.style.setProperty('--dsh-frame-top-clearance','" + frameTop + "px');"
-                + "r.style.setProperty('--dsh-frame-bottom-clearance','" + frameBottom + "px');})();";
+        String js = "(function(){var r=document.documentElement,d=window.devicePixelRatio||1;"
+                + "r.toggleAttribute('data-dsh-ime'," + imeVisible + ");"
+                + "r.style.setProperty('--dsh-frame-top-clearance',(" + frameTop + "/d)+'px');"
+                + "r.style.setProperty('--dsh-frame-bottom-clearance',(" + frameBottom + "/d)+'px');})();";
         webView.evaluateJavascript(js, null);
     }
 

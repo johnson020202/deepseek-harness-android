@@ -8,7 +8,7 @@
   --ink-rail: #f3f6fb;
   --ink-glass: rgba(243, 246, 251, .94);
   --ink-surface: #fff;
-  --ink-live: #00785e;
+  --ink-live: #00705a;
   --ink-radius: 14px;
   --ink-caption: max(13px, .84rem);
   --ink-body: max(16px, 1rem, var(--dsh-content-font-size, 14px));
@@ -91,16 +91,28 @@ body[data-ds-dark-theme] {
 .hHd-Xa_root .hHd-Xa_panelRow {
   border-radius: var(--ink-radius);
 }
+/* The folded rail must scroll as one column even on wide, shallow screens. */
+.hHd-Xa_root.hHd-Xa_collapsed {
+  overflow-y: auto;
+  padding: 6px 3px !important;
+  align-items: center;
+}
+.hHd-Xa_collapsed .hHd-Xa_regionArea {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+.hHd-Xa_collapsed .hHd-Xa_logoRow {
+  height: var(--ds-mobile-tap) !important;
+  margin-bottom: 6px;
+}
+.hHd-Xa_collapsed .hHd-Xa_newSession { align-self: center; }
+.hHd-Xa_collapsed :is(button, .hHd-Xa_panelRow),
+.uV2eYG_card :is(.uV2eYG_select, .uV2eYG_add, .uV2eYG_primary),
+.wSkVaW_heroWorkspaceRow button {
+  min-width: var(--ds-mobile-tap) !important;
+  min-height: var(--ds-mobile-tap) !important;
+}
 @media (max-width: 768px) {
-  .hHd-Xa_root.hHd-Xa_collapsed {
-    padding: 6px 3px !important;
-    align-items: center;
-    overflow-y: auto;
-  }
-  .hHd-Xa_collapsed .hHd-Xa_logoRow {
-    height: var(--ds-mobile-tap) !important;
-    margin-bottom: 6px;
-  }
   .hHd-Xa_collapsed .hHd-Xa_footerActions {
     flex-direction: column;
     align-items: center;
@@ -136,12 +148,31 @@ body[data-ds-dark-theme] {
   }
   .pXSMma_headline .pXSMma_fish { color: var(--ink-accent); }
   .pXSMma_titleGroup .pXSMma_previewBadge { align-self: center; }
+  .wSkVaW_heroWorkspaceRow { flex-wrap: wrap; }
   .pXSMma_workspace { min-height: var(--ds-mobile-tap) !important; }
 }
+/* Focus survives Back on Android. Compact only while the keyboard is up. */
 @media (max-height: 480px) {
+  html[data-dsh-ime] .wSkVaW_composerHero .pXSMma_root { display: none; }
+  html[data-dsh-ime] .wSkVaW_composerSeat .wSkVaW_composerHero {
+    gap: 2px;
+    padding-bottom: 4px;
+  }
+  html[data-dsh-ime] .uV2eYG_card .uV2eYG_scroll {
+    max-height: min(var(--dsh-composer-text-max-height, 336px), 24dvh);
+  }
   .pXSMma_root .pXSMma_headline { flex-direction: row; }
   .pXSMma_headline .pXSMma_fishHitbox { padding: 4px; }
   .wSkVaW_composerHero .pXSMma_root { padding-block: 4px; }
+}
+
+/* Landscape IMEs can leave less than 200 CSS pixels for the whole app. */
+@media (max-height: 240px) {
+  html[data-dsh-ime] .wSkVaW_root:has(.uV2eYG_input:focus-within) .wSkVaW_header,
+  html[data-dsh-ime] .wSkVaW_composerHero:focus-within .wSkVaW_heroWorkspaceRow {
+    display: none;
+  }
+  html[data-dsh-ime] .uV2eYG_hero .uV2eYG_input { min-height: 36px; }
 }
 
 /* Let larger user-selected type win. */
