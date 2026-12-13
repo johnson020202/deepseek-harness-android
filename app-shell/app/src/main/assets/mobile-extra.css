@@ -37,3 +37,23 @@ html.dsh-android ::-webkit-scrollbar-thumb {
         width: 48px !important;
     }
 }
+
+/* Direct open/share action injected into deliverable file cards on Android. */
+html.dsh-android .dsh-native-open {
+    pointer-events: auto;
+    flex: none;
+    height: 24px;
+    margin: auto 6px auto 0;
+    padding: 0 9px;
+    border: 0.5px solid var(--dsw-alias-border-l1);
+    border-radius: var(--dsw-radius-sm);
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+    font: inherit;
+    font-size: 12px;
+    line-height: 22px;
+    cursor: pointer;
+}
+html.dsh-android .dsh-native-open:active {
+    background: var(--dsw-alias-interactive-bg-active);
+}

@@ -2,4 +2,7 @@
 <paths>
     <!-- 仅暴露应用缓存下的更新包目录，不开放其他私有文件。 -->
     <cache-path name="updates" path="." />
+    <!-- Deliverable sharing: read-only URIs handed to system viewers. -->
+    <files-path name="workspace" path="." />
+    <cache-path name="share" path="." />
 </paths>

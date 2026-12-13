@@ -146,6 +146,30 @@ final class DshRuntime {
         }
     }
 
+    private static final String ANDROID_PLUGIN_MARKER = "# android-full-plugins";
+
+    /**
+     * Existing homes keep their old compatibility patch across APK upgrades.
+     * Append the service plugins that used to be hard-disabled so PTC/workflow,
+     * session export and the skill badge load; append-only and idempotent, so
+     * user edits above the marker survive.
+     */
+    private static void ensurePluginCompatibility(File home) throws IOException {
+        File patch = new File(home, "cordis.patch.yml");
+        String existing = patch.isFile()
+                ? new String(Files.readAllBytes(patch.toPath()), StandardCharsets.UTF_8) : "";
+        if (existing.contains(ANDROID_PLUGIN_MARKER)) return;
+        String addition = "\n" + ANDROID_PLUGIN_MARKER + "\n"
+                + "- id: sandbox\n  disabled: false\n"
+                + "- id: ptc-runtime\n  disabled: false\n"
+                + "- id: session-log-download\n  disabled: false\n"
+                + "- id: skill-badge\n  disabled: false\n";
+        try (FileOutputStream output = new FileOutputStream(patch, true)) {
+            if (!existing.isEmpty() && !existing.endsWith("\n")) output.write('\n');
+            output.write(addition.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
     /** 首次运行复制 home 模板；之后只补缺失文件，保留用户会话与设置。 */
     private static void ensureHome(File template, File home)
             throws IOException, RuntimeStartException {
@@ -243,6 +267,7 @@ final class DshRuntime {
         File tmpDir = new File(context.getFilesDir(), "tmp");
         File log = new File(context.getFilesDir(), "runtime.log");
         ensureHome(templateHome, home);
+        ensurePluginCompatibility(home);
         linkHomeModules(root, home);
         if (!workspace.isDirectory() && !workspace.mkdirs()) {
             throw new RuntimeStartException("Cannot create workspace");

@@ -276,15 +276,17 @@ write(
 write(
   path.join(home, 'cordis.patch.yml'),
   `# DeepSeek Harness Android compatibility layer.\n` +
-  `# Native-only plugins are disabled; bash-local replaces the sandboxed executor.\n` +
-  `- id: sandbox\n  disabled: true\n` +
+  `# bash-local replaces the sandboxed executor; sandbox-local stays mounted so\n` +
+  `# PTC/workflow can start, but confined modes still fail closed off-host.\n` +
+  `- id: sandbox\n  disabled: false\n` +
   `- id: bash-sandbox\n  disabled: true\n` +
   `- id: pwsh-sandbox\n  disabled: true\n` +
-  `- id: session-log-download\n  disabled: true\n` +
+  `- id: session-log-download\n  disabled: false\n` +
   `- id: session-telemetry-otel\n  disabled: true\n` +
   `- id: otel\n  disabled: true\n` +
   `- id: hmr\n  disabled: true\n` +
-  `- id: ptc-runtime\n  disabled: true\n` +
+  `- id: ptc-runtime\n  disabled: false\n` +
+  `- id: skill-badge\n  disabled: false\n` +
   `- id: permission\n  config:\n    presets:\n      read-only:\n        sandbox: read-only\n        approval: ask\n      workspace-write:\n        sandbox: workspace-write\n        approval: ask\n      danger-full-access:\n        sandbox: danger-full-access\n        approval: never\n    defaultPreset: danger-full-access\n` +
   `- insert:\n    - id: bash-local\n      name: '@deepseek-ai/dsh-bash-local'\n      config:\n        cwd: !!js (process.env.DSH_WORKSPACE || process.cwd())\n        timeoutMs: 60000\n`
 );
@@ -361,6 +363,31 @@ console.log('patched: home skeleton');
   } else {
     throw new Error('web frontend: viewport meta anchor missing');
   }
+}
+
+// 13. Web App：Full mode preset（全部会话插件启用） -------------------------
+// Android 没有可用的 bwrap/landlock，但 PTC 与 workflow 只需要 sandbox 服务
+// 存在；受限模式仍由 sandbox-local fail-closed。把 Full preset 作为 bundle
+// patch 发布，旧 home 不需要改写 profile patch。
+{
+  const webApp = path.join(nm, '@deepseek-ai/dsh-web-app');
+  const fullPreset = path.join(here, 'android-full-preset.patch.yml');
+  if (!fs.existsSync(fullPreset)) {
+    throw new Error(`missing Full preset template: ${fullPreset}`);
+  }
+  write(path.join(webApp, 'presets/full.patch.yml'), read(fullPreset));
+  const pkgFile = path.join(webApp, 'package.json');
+  const pkg = JSON.parse(read(pkgFile));
+  pkg.files ??= [];
+  pkg.dsh ??= {};
+  pkg.dsh.bundle ??= {};
+  pkg.dsh.bundle.patch ??= [];
+  if (!pkg.files.includes('presets/full.patch.yml')) pkg.files.push('presets/full.patch.yml');
+  if (!pkg.dsh.bundle.patch.includes('./presets/full.patch.yml')) {
+    pkg.dsh.bundle.patch.push('./presets/full.patch.yml');
+  }
+  write(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
+  console.log('patched: Full mode preset');
 }
 
 console.log('done');

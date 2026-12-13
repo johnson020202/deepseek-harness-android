@@ -31,6 +31,7 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.MimeTypeMap;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -38,6 +39,17 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import androidx.core.content.FileProvider;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
@@ -508,6 +520,105 @@ public final class MainActivity extends Activity {
         pendingPermissionRequest = null;
     }
 
+    /**
+     * Share a workspace deliverable through Android's viewer/share sheet.
+     * Only files below files/workspace are exposed; anything else (home,
+     * credentials, caches outside the share dir) is rejected.
+     */
+    private void openWorkspacePath(String path) {
+        if (path == null || path.trim().isEmpty()) {
+            Toast.makeText(this, "没有可打开的文件路径", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            File root = new File(getFilesDir(), "workspace").getCanonicalFile();
+            File target = new File(path).getCanonicalFile();
+            String rootPath = root.getPath();
+            if (!target.getPath().equals(rootPath)
+                    && !target.getPath().startsWith(rootPath + File.separator)) {
+                Toast.makeText(this, "仅支持分享工作区内的文件", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!target.exists()) {
+                Toast.makeText(this, "文件不存在", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            File share = target.isDirectory() ? zipWorkspaceDirectory(target) : target;
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".shared", share);
+            String mime = mimeTypeOf(share);
+            Intent view = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, mime)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (view.resolveActivity(getPackageManager()) != null) {
+                startActivity(view);
+            } else {
+                Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType(mime)
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(send, "打开或分享"));
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "open workspace path failed: " + path, error);
+            Toast.makeText(this, "打开失败：" + error.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private File zipWorkspaceDirectory(File directory) throws Exception {
+        File shareDir = new File(getCacheDir(), "share");
+        if (!shareDir.isDirectory() && !shareDir.mkdirs()) {
+            throw new IllegalStateException("无法创建分享目录");
+        }
+        String base = directory.getName();
+        if (base == null || base.isEmpty()) base = "workspace";
+        File zip = new File(shareDir, base + "-" + System.currentTimeMillis() + ".zip");
+        File root = new File(getFilesDir(), "workspace").getCanonicalFile();
+        String rootPath = root.getPath();
+        try (ZipOutputStream output = new ZipOutputStream(
+                new BufferedOutputStream(new FileOutputStream(zip)))) {
+            zipTree(directory, base, rootPath, output, new int[]{0});
+        }
+        return zip;
+    }
+
+    private void zipTree(File file, String entryName, String rootPath,
+                         ZipOutputStream output, int[] count) throws Exception {
+        if (++count[0] > 20000) throw new IllegalStateException("目录文件过多");
+        String canonical = file.getCanonicalPath();
+        if (!canonical.equals(rootPath) && !canonical.startsWith(rootPath + File.separator)) {
+            throw new IllegalStateException("目录包含工作区之外的链接");
+        }
+        if (file.isDirectory()) {
+            String dirEntry = entryName.endsWith("/") ? entryName : entryName + "/";
+            output.putNextEntry(new ZipEntry(dirEntry));
+            output.closeEntry();
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    zipTree(child, dirEntry + child.getName(), rootPath, output, count);
+                }
+            }
+            return;
+        }
+        output.putNextEntry(new ZipEntry(entryName));
+        try (BufferedInputStream input = new BufferedInputStream(new FileInputStream(file))) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
+        }
+        output.closeEntry();
+    }
+
+    private static String mimeTypeOf(File file) {
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        String extension = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.US) : "";
+        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+        if (mime != null) return mime;
+        return file.isDirectory() ? "application/zip" : "application/octet-stream";
+    }
+
     @Override public void onBackPressed() {
         handleBack();
     }
@@ -599,6 +710,15 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface public void openExternal(String url) {
             runOnUiThread(() -> MainActivity.this.openExternal(url));
+        }
+
+        /**
+         * Android has no desktop host, so the Web UI's native-open path is
+         * unavailable. Hand the workspace file to a system viewer or the share
+         * sheet instead; directories are zipped on the fly.
+         */
+        @JavascriptInterface public void openPath(String path) {
+            runOnUiThread(() -> MainActivity.this.openWorkspacePath(path));
         }
 
         @JavascriptInterface public void toast(String text) {

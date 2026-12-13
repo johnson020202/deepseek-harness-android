@@ -417,3 +417,70 @@
     schedule();
     window.__dshImageCapabilityApply = apply;
 })();
+
+/* Android deliverables bridge: the desktop host has no native open path, so
+   add a direct "打开/分享" action that hands workspace files to the system
+   viewer or share sheet through DSHNative.openPath. */
+(function () {
+    if (window.__dshDeliverableBridge) return;
+    window.__dshDeliverableBridge = true;
+    function nativeOpen(path) {
+        var api = window.DSHNative;
+        if (!api || typeof api.openPath !== 'function') return false;
+        api.openPath(path);
+        return true;
+    }
+
+    function ensureButton(card) {
+        if (card.querySelector('.dsh-native-open')) return;
+        var preview = card.querySelector('.nyYjTG_cardPreview');
+        var path = preview && preview.getAttribute('title');
+        if (!path) return;
+        var actions = card.querySelector('.nyYjTG_actions');
+        var host = actions || card;
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'dsh-native-open';
+        button.textContent = '打开';
+        button.title = '用系统应用打开或分享';
+        button.setAttribute('aria-label', '用系统应用打开或分享 ' + path);
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            try { nativeOpen(path); } catch (error) { }
+        });
+        host.appendChild(button);
+    }
+
+    function replaceNotice() {
+        var nodes = document.querySelectorAll('.nyYjTG_hostStatus');
+        for (var i = 0; i < nodes.length; i++) {
+            var text = nodes[i].textContent || '';
+            if (text.indexOf('没有可用的桌面') >= 0
+                || text.indexOf('no desktop') >= 0
+                || text.indexOf('no available desktop') >= 0) {
+                nodes[i].textContent = 'Android 无桌面环境：点文件卡片右侧“打开”，用系统应用查看或分享。';
+            }
+        }
+    }
+
+    function scan() {
+        if (typeof nativeOpen !== 'function') return;
+        var cards = document.querySelectorAll('[data-presented-file]');
+        for (var i = 0; i < cards.length; i++) ensureButton(cards[i]);
+        replaceNotice();
+    }
+
+    var queued = false;
+    function schedule() {
+        if (queued) return;
+        queued = true;
+        var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+        raf(function () { queued = false; scan(); });
+    }
+
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('pageshow', schedule);
+    setTimeout(scan, 800);
+    scan();
+})();

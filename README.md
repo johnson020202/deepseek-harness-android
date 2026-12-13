@@ -102,6 +102,23 @@ pending；本次升级后已手动 `dsh-purge --apply`，`--status` 为 0 pendin
   会话页输入卡仍为 `y=649 h=105`；右上按钮 `x=353..381` 完整落在视口内。
 - 截图：`dist/screenshots/android6-new-session.png`、`dist/screenshots/android6-conversation.png`。
 
+## 交付文件打开/分享与 Full mode（android.7）
+
+- 桌面端通过 host 进程调用系统文件管理器；Android 没有这个 host，原来的交付卡片只能提示
+  “此主机没有可用的桌面”。现在交付卡片右侧注入“打开”按钮，经 `DSHNative.openPath` 交给
+  Android `ACTION_VIEW` / 分享面板；目录会先流式压缩到 `cache/share` 再分享。
+- 只允许 `files/workspace` 下的路径，`FileProvider` 只暴露 `files-path` 与 `cache-path` 的只读 URI；
+  home、凭据、日志不会被这个入口带出。
+- 内置 preset 增加 `Full mode`：Standard 的 29 个会话插件全部启用，并加入 `tool-cordis`、
+  `tool-presentation`。同时启用 `sandbox-local` 服务与 `ptc-runtime`，让 PTC / workflow /
+  Creator mode 能启动；受限 sandbox 模式仍按原实现 fail-closed。
+- `bash-sandbox` / `pwsh-sandbox` 仍停用：Android 使用 `bash-local` 作为唯一可执行 shell，
+  再挂载第二个 shell provider 会重复注册；`tool-pwsh`、`tool-subagent-codex`、
+  `tool-subagent-claude-code` 在 Full mode 中显示已启用，但本机没有 `pwsh` / `codex` /
+  `claude` 二进制，调用会返回执行错误，不是加载失败。
+- 旧 home 的 `cordis.patch.yml` 不被覆盖；启动时按 `# android-full-plugins` 标记追加一次
+  服务插件启用段，已有用户配置保留在标记之前。
+
 ## 构建
 
 ```bash
@@ -174,6 +191,8 @@ tools/release.sh --no-push          # 只本地构建提交
 认证读 `~/.gh_token`（或已导出的 `GH_TOKEN`），token 不写入仓库与 git 配置。版本号只增不减，每次出包都必须发版，保证远程随时可下载。
 
 ## 已验证（真机 arm64）
+- android.7 Full mode：Built-in plugins 切到 `Full mode` 后 31 个会话插件全部为 `已启用`，无 `已停用`；`sandbox-local`、`ptc-runtime` 同样为 `已启用`；Creator mode（cordis preset）不再 `Failed to load`。
+- android.7 交付分享：`DSHNative.openPath` 对 `files/workspace/test-open.txt` 拉起系统 ChooserActivity；对 `files/workspace/testdir` 生成 `cache/share/testdir-*.zip`，`unzip -l` 可见 `testdir/`、`testdir/sub/`、`a.txt`、`sub/b.txt`。
 - android.6 空会话：输入卡沉到底部，`composerSeat` 高度 675、输入卡 `y=631`；右上侧栏按钮 `x=353..381` 不再被裁；会话页输入卡位置未回归（`y=649`）。
 - android.5 侧栏抽屉：392×872 视口，展开 `sideW=320`、`mainW=337`，收起 `sideW=56`、`mainW=337`；`scrollWidth=clientWidth=392`，无横向滚动。
 - android.5 返回栈：侧栏打开时 `__dshAndroidBack()` 返回 `"1"` 并收起；根页面返回 `"0"`；设置页、附件菜单、Plugins 全页视图返回后均回到对话（Plugins 视图通过当前会话行恢复）。
