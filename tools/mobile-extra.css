@@ -1,59 +1,33 @@
-/* DeepSeek Harness Android shell additions. */
-html.dsh-android,
-html.dsh-android body {
-    overscroll-behavior: none;
-    -webkit-tap-highlight-color: transparent;
+/* The preview covers the entire tile. Keep the native button above
+   it even when a file has no actions slot. */
+.nyYjTG_file {
+  min-height: 64px;
+  height: auto !important;
+  padding-block: 7px !important;
+  border-radius: var(--ink-radius) !important;
+  border-color: var(--dshg-edge) !important;
 }
-
-html.dsh-android body {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+.nyYjTG_fileBody { gap: 6px !important; }
+.nyYjTG_fileName { font-size: max(14px, .9rem) !important; }
+.nyYjTG_description { font-size: var(--ink-caption) !important; }
+.dsh-native-open {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  flex: none;
+  min-width: var(--ds-mobile-tap);
+  min-height: var(--ds-mobile-tap);
+  padding: 0 8px;
+  margin-inline-start: 4px;
+  border: 0;
+  border-radius: var(--ink-radius);
+  background: var(--ink-soft);
+  color: var(--ink-accent);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--ink-caption);
+  cursor: pointer;
 }
-
-html.dsh-android textarea,
-html.dsh-android input,
-html.dsh-android [contenteditable="true"] {
-    font-size: 16px;
-}
-
-html.dsh-android ::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
-}
-
-html.dsh-android ::-webkit-scrollbar-thumb {
-    background: rgba(127, 127, 127, 0.35);
-    border-radius: 4px;
-}
-
 @media (max-width: 640px) {
-    html.dsh-android [class*="sidebar"] {
-        max-width: 88vw;
-    }
-    html.dsh-android .pI_x6G_sidebarCol {
-        width: 48px !important;
-        min-width: 48px !important;
-    }
-    html.dsh-android .hHd-Xa_root {
-        width: 48px !important;
-    }
-}
-
-/* Direct open/share action injected into deliverable file cards on Android. */
-html.dsh-android .dsh-native-open {
-    pointer-events: auto;
-    flex: none;
-    height: 24px;
-    margin: auto 6px auto 0;
-    padding: 0 9px;
-    border: 0.5px solid var(--dsw-alias-border-l1);
-    border-radius: var(--dsw-radius-sm);
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
-    font: inherit;
-    font-size: 12px;
-    line-height: 22px;
-    cursor: pointer;
-}
-html.dsh-android .dsh-native-open:active {
-    background: var(--dsw-alias-interactive-bg-active);
+  .nyYjTG_presented { grid-template-columns: minmax(0, 1fr) !important; }
 }

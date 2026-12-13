@@ -420,6 +420,7 @@ public final class MainActivity extends Activity {
     private void injectAssets() {
         injectCss("mobile.css");
         injectCss("mobile-glass.css");
+        injectCss("mobile-extra.css");
         injectJs("mobile.js");
         injectJs("mobile-extra.js");
         String viewport = "(function(){"
