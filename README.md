@@ -2,7 +2,7 @@
 
 把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
 
-当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.4-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.5-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
 
 ## 架构
 
@@ -65,6 +65,25 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
   经 `DSHNative.setDarkMode()` 调 `WindowInsetsControllerCompat` 的
   `isAppearanceLightStatusBars/NavigationBars`。实测浅色 `vsysui=LIGHT_STATUS_BAR LIGHT_NAVIGATION_BAR`，
   深色两个标志消失。
+
+## 移动端布局与返回栈（android.5）
+
+- **侧栏不再挤扁对话**：392px 视口下，侧栏收起轨道 56px；展开时改为 `position:fixed` 抽屉
+  （`min(82vw, 320px)`），主区保持 337px，不再出现展开后只剩 113px 的情况；加 scrim 与滚动锁，
+  点遮罩或选中会话后自动收起。实测展开 `sideW=320 / mainW=337`，收起 `sideW=56 / mainW=337`，
+  `documentElement.scrollWidth=clientWidth=392`。
+- **header 去掉无效让位**：三条杠在 56px 轨道内部，`wSkVaW_header` 的 `padding-left` 从 52px 改为 12px；
+  标题可用宽度从 257px 提升到 313px，长标题走省略号。
+- **返回栈**：`MainActivity` 在 API 33+ 注册 `OnBackInvokedCallback`，旧版本保留 `onBackPressed`；
+  两者都先调用 WebView 的 `window.__dshAndroidBack()`。JS 优先级：菜单/弹层 → 侧栏抽屉 → 全页
+  Plugins/工作区视图（点当前会话行回到对话）→ 设置/插件面板；只有返回 `"0"` 才 `moveTaskToBack`。
+  实测侧栏打开时返回返回 `"1"` 并关闭，主区恢复 337px；根页面返回 `"0"`；设置页返回可关闭。
+- **模型图片能力提示**：注入层读取 `/api/settings/describe` 的 `llm-pi-ai` provider 配置；显式
+  `input:[text]` 的模型在选择图片后显示“当前模型不支持图片”，视觉模型不显示。android.5 新会话
+  实测 `red.png` 发送后在 session 事件中出现 `"type":"image"` 内容块并进入 `request/header`；
+  上游 WB 的 `TRANSPORT` 失败属于网络问题，不计为图片能力失败。
+- **其他一致性**：弹层长描述两行换行、菜单最大高度 70dvh；侧栏/设置导航/菜单项触控目标 44px，
+  输入区主按钮 40px；插件 badge 使用 safe-area；文件选择器按 `accept` 传 MIME 类型。
 
 兼容性契约：本次没有改动 dsh-purge 的任何补丁锚点（viewport 行逐字节保留），安装/重启没有覆盖
 `profiles/*/cordis.patch.yml`、`package.json` bundles、`prompt-inject.md`、`dsh-purge/`、`redteam/`；
@@ -144,6 +163,10 @@ tools/release.sh --no-push          # 只本地构建提交
 认证读 `~/.gh_token`（或已导出的 `GH_TOKEN`），token 不写入仓库与 git 配置。版本号只增不减，每次出包都必须发版，保证远程随时可下载。
 
 ## 已验证（真机 arm64）
+- android.5 侧栏抽屉：392×872 视口，展开 `sideW=320`、`mainW=337`，收起 `sideW=56`、`mainW=337`；`scrollWidth=clientWidth=392`，无横向滚动。
+- android.5 返回栈：侧栏打开时 `__dshAndroidBack()` 返回 `"1"` 并收起；根页面返回 `"0"`；设置页、附件菜单、Plugins 全页视图返回后均回到对话（Plugins 视图通过当前会话行恢复）。
+- android.5 header：`padding-left=12px`，标题行宽度 313px（原 257px）。
+- android.5 图片：新会话发 `red.png`，session 事件含 `"type":"image"` 与 `attachment`，进入 `request/header`；无 `attachment-invalid` / `MODEL_DOES_NOT_SUPPORT_IMAGES`。文本模型提示条逻辑用 `WB Lite` 名称注入验证通过。
 - android.4 沉浸式：WebView 收到 `--dsh-frame-top-clearance=69px`、`--dsh-frame-bottom-clearance=88px`（手势导航），`#root` 高度 716px = 872 − 69 − 88；应用窗口 `mAttrs` 无实色 status/navigationBarColor，`APPEARANCE_CONTROLLED` 生效。
 - android.4 图标反色：浅色应用窗口 `vsysui=LIGHT_STATUS_BAR LIGHT_NAVIGATION_BAR`；切深色后该行消失，切回浅色恢复。
 - android.4 深色正文：`body`/`.EvIC1a_root` 背景 `rgb(21,21,23)`，正文 `rgb(249,250,251)`，对比度 17.45:1；浅色下背景 `#fff`。
@@ -164,6 +187,8 @@ tools/release.sh --no-push          # 只本地构建提交
 - 后台自愈：`kill -9` 引擎 node 进程后，45–75 秒内重新拉起新 node 进程，`31337` 恢复服务（HTTP 401 鉴权响应）。
 - liquid glass：WebView 计算样式 `backdrop-filter=blur(26px) saturate(1.8)`，`body` 为 radial-gradient 舞台；折叠侧栏「实时动态」按钮尺寸 40×40。
 ## 未达成 / 已知限制
+- android.5 验证时两台设备均为凭据锁屏：无法做真实截图和左右返回手势；返回栈已用 WebView 内 `__dshAndroidBack()` 与 `dumpsys` 代码路径验证，原生 `OnBackInvokedCallback` 的实体手势仍需解锁后复测。
+- `3919a665`（Mi 10 Pro）升级到 android.5 后，锁屏状态下 runtime 首次解包停在 5919 个文件 / 49MB，未生成 `usr` 与 node 进程；这是 MIUI 锁屏冻结前台服务线程，不是 APK 缺 payload（APK 内 `runtime-payload.bin` 40,817,665 bytes 完整）。解锁后重启应用应继续解包，未完成前该机功能未验收。
 - android.4 验证时设备仍是凭据锁屏，无法截图取色；正文对比度用 WebView 计算样式计算，系统栏用 `dumpsys window windows` 属性确认，未做肉眼截图比对。
 - 契约自检里的模型工具冒烟（purge_status / bash / glob）本次被上游 WB 连接错误阻断（turn 以 TRANSPORT 失败），未拿到工具真实回传，不能记为通过。
 - `dsh-purge` 的 `autoApplyOnStart` 在 bundle 中为 false；本实例靠手动 `--apply` 恢复 0 pending。若未来要求升级后自动重打，需要插件侧开启该开关或提供 runtime 补丁 hook。

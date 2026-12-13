@@ -133,3 +133,287 @@
     if (mq.addEventListener) mq.addEventListener('change', push);
     push();
 })();
+
+
+/* Mobile sidebar drawer: keep the 56px rail as layout, render the expanded
+   sidebar as a fixed overlay with a scrim, and auto-close after navigation. */
+(function () {
+    if (window.__dshSidebarDrawer) return;
+    window.__dshSidebarDrawer = true;
+    var mq = window.matchMedia('(max-width: 768px)');
+    var scrim = null;
+    var scheduled = false;
+
+    function sidebar() { return document.querySelector('.hHd-Xa_root'); }
+    function isOpen() {
+        var s = sidebar();
+        return !!(s && !s.classList.contains('hHd-Xa_collapsed')
+            && !s.classList.contains('hHd-Xa_fading'));
+    }
+    function closeSidebar() {
+        if (!isOpen()) {
+            document.documentElement.classList.remove('dsh-sidebar-open');
+            removeScrim();
+            return false;
+        }
+        var s = sidebar();
+        // Drop the scrim immediately so a throttled WebView timer can never
+        // leave a dark overlay after Back.
+        document.documentElement.classList.remove('dsh-sidebar-open');
+        removeScrim();
+        var toggle = s && s.querySelector('.hHd-Xa_toggle');
+        if (toggle) {
+            toggle.click();
+            setTimeout(sync, 0);
+            setTimeout(sync, 150);
+            return true;
+        }
+        if (s) { s.classList.add('hHd-Xa_collapsed'); setTimeout(sync, 0); return true; }
+        return false;
+    }
+    function ensureScrim() {
+        if (scrim) return;
+        scrim = document.createElement('div');
+        scrim.className = 'dsh-sidebar-scrim';
+        scrim.setAttribute('aria-hidden', 'true');
+        scrim.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeSidebar();
+        });
+        document.body.appendChild(scrim);
+    }
+    function removeScrim() {
+        if (!scrim) return;
+        scrim.remove();
+        scrim = null;
+    }
+    function sync() {
+        var open = mq.matches && isOpen();
+        document.documentElement.classList.toggle('dsh-sidebar-open', open);
+        if (open) ensureScrim(); else removeScrim();
+    }
+    function schedule() {
+        if (scheduled) return;
+        scheduled = true;
+        setTimeout(function () { scheduled = false; sync(); }, 16);
+    }
+
+    var sidebarObserver = null;
+    function watchSidebar() {
+        var s = sidebar();
+        if (sidebarObserver) sidebarObserver.disconnect();
+        if (!s) return;
+        sidebarObserver = new MutationObserver(schedule);
+        sidebarObserver.observe(s, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    document.addEventListener('click', function (e) {
+        if (!mq.matches || !isOpen()) return;
+        var s = sidebar();
+        if (!s || !s.contains(e.target)) return;
+        if (e.target.closest('.hHd-Xa_toggle')) return;
+        if (e.target.closest('button,a,[role="button"],[data-row-key],[role="treeitem"]')) {
+            setTimeout(closeSidebar, 160);
+        }
+    }, true);
+
+    if (mq.addEventListener) mq.addEventListener('change', schedule);
+    new MutationObserver(function () { watchSidebar(); schedule(); })
+        .observe(document.body, { childList: true, subtree: true });
+    watchSidebar();
+    sync();
+    // React can replace the sidebar node while keeping the same classes; poll
+    // as a cheap fallback so the scrim/body lock never desync from the drawer.
+    setInterval(sync, 350);
+    document.addEventListener('click', function () { setTimeout(sync, 0); }, true);
+
+    window.__dshSidebarClose = closeSidebar;
+    window.__dshSidebarIsOpen = isOpen;
+    window.__dshSidebarSync = sync;
+})();
+
+
+/* Android back stack. Native calls __dshAndroidBack() and only backgrounds the
+   app when it returns "0": menus/dialogs close first, then the drawer, then
+   settings/plugin panels; the conversation stays untouched. */
+(function () {
+    if (window.__dshAndroidBack) return;
+    function visible(el) {
+        if (!el) return false;
+        var r = el.getBoundingClientRect();
+        var s = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && s.display !== 'none'
+            && s.visibility !== 'hidden' && Number(s.opacity) > 0;
+    }
+    function pressEscape() {
+        try {
+            var target = document.activeElement || document.body;
+            ['keydown', 'keyup'].forEach(function (type) {
+                target.dispatchEvent(new KeyboardEvent(type, {
+                    key: 'Escape', code: 'Escape', keyCode: 27, which: 27,
+                    bubbles: true, cancelable: true
+                }));
+            });
+        } catch (e) { }
+    }
+    function clickClose(panel) {
+        var button = panel && panel.querySelector(
+            'button[aria-label*="Close"],button[aria-label*="close"],' +
+            'button[aria-label*="关闭"],[data-dshp-close],.dshp-close'
+        );
+        if (button) { button.click(); return true; }
+        return false;
+    }
+    window.__dshAndroidBack = function () {
+        try {
+            var menus = Array.prototype.slice.call(document.querySelectorAll(
+                '[role="menu"],[role="listbox"],[role="dialog"]'
+            )).filter(visible);
+            if (menus.length > 0) { pressEscape(); return '1'; }
+
+            var sidebar = document.querySelector('.hHd-Xa_root');
+            if (sidebar && !sidebar.classList.contains('hHd-Xa_collapsed')
+                && window.__dshSidebarClose) {
+                window.__dshSidebarClose();
+                return '1';
+            }
+
+            // Full-page views (Plugins, workspace, etc.) replace the chat shell
+            // and have no visible Back button. Select the current session row to
+            // restore the conversation instead of backgrounding the app.
+            if (!document.querySelector('.wSkVaW_root')) {
+                var row = document.querySelector(
+                    '[data-row-key^="session:"][aria-selected="true"]'
+                ) || document.querySelector('[data-row-key^="session:"]');
+                if (row) { row.click(); return '1'; }
+                // Collapsed rails may not render session rows. Open the drawer
+                // and select the current row once it exists.
+                var toggle = document.querySelector('.hHd-Xa_toggle');
+                if (toggle) {
+                    toggle.click();
+                    setTimeout(function () {
+                        var target = document.querySelector(
+                            '[data-row-key^="session:"][aria-selected="true"]'
+                        ) || document.querySelector('[data-row-key^="session:"]');
+                        if (target) {
+                            target.click();
+                            setTimeout(closeSidebar, 220);
+                        }
+                    }, 140);
+                    return '1';
+                }
+            }
+
+            var panels = Array.prototype.slice.call(document.querySelectorAll(
+                '.VOzbGW_panel,.dshp-panel'
+            )).filter(visible);
+            if (panels.length > 0) {
+                if (!clickClose(panels[0])) pressEscape();
+                return '1';
+            }
+            return '0';
+        } catch (e) {
+            return '0';
+        }
+    };
+})();
+
+
+/* Model image capability warning. The Host settings describe contains the
+   resolved provider models; explicit input:[text] means text-only. wbcn models
+   with no explicit input inherit text+image from the android runtime patch. */
+(function () {
+    if (window.__dshImageCapability) return;
+    window.__dshImageCapability = true;
+    var capabilities = null;
+    var loading = false;
+    var queued = false;
+
+    function currentModelName() {
+        var button = document.querySelector('button[aria-label^="Select model"]');
+        if (!button) return '';
+        var title = (button.getAttribute('title') || '').trim();
+        if (title) return title;
+        var match = (button.getAttribute('aria-label') || '').match(/current\s+(.+)$/i);
+        return match ? match[1].trim() : '';
+    }
+    function buildMap() {
+        if (capabilities || loading) return;
+        loading = true;
+        fetch('/api/settings/describe', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                type: 'client-request',
+                rpcId: 'dsh-image-cap-' + Date.now(),
+                method: 'settings/describe',
+                payload: { args: {} }
+            })
+        }).then(function (response) { return response.json(); })
+            .then(function (json) {
+                var namespaces = (json.result && json.result.value && json.result.value.namespaces) || [];
+                var ns = null;
+                for (var i = 0; i < namespaces.length; i++) {
+                    if (namespaces[i].ns === 'llm-pi-ai') { ns = namespaces[i]; break; }
+                }
+                var providers = (ns && ns.value && ns.value.providers) || {};
+                var map = {};
+                Object.keys(providers).forEach(function (providerId) {
+                    var provider = providers[providerId] || {};
+                    var defaultInput = provider.defaultInput;
+                    (provider.models || []).forEach(function (model) {
+                        var input = (model.input && model.input.length) ? model.input : defaultInput;
+                        if (!input || !input.length) {
+                            input = providerId === 'wbcn' ? ['text', 'image'] : ['text'];
+                        }
+                        var capable = input.indexOf('image') >= 0;
+                        if (!(model.name in map)) map[model.name] = capable;
+                        else if (map[model.name] !== capable) map[model.name] = false;
+                        if (model.id) map[model.id] = capable;
+                    });
+                });
+                capabilities = map;
+                window.__dshImageCapabilityMap = map;
+                schedule();
+            })
+            .catch(function () { })
+            .then(function () { loading = false; });
+    }
+    function imageAttached(card) {
+        return !!card.querySelector(
+            'img[src^="blob:"],[class*="imageItem"],[class*="attachment"][class*="image"]'
+        );
+    }
+    function apply() {
+        var card = document.querySelector('.uV2eYG_card');
+        if (!card) return;
+        var name = currentModelName();
+        var capable = true;
+        if (capabilities && name && Object.prototype.hasOwnProperty.call(capabilities, name)) {
+            capable = capabilities[name];
+        }
+        var show = !!capabilities && !!name && !capable && imageAttached(card);
+        var warning = card.querySelector('.dsh-image-model-warning');
+        if (show && !warning) {
+            warning = document.createElement('div');
+            warning.className = 'dsh-image-model-warning';
+            warning.textContent = '当前模型不支持图片。请切换到 GLM 5.4 等支持视觉的模型后再发送。';
+            card.insertBefore(warning, card.firstChild);
+        } else if (!show && warning) {
+            warning.remove();
+        }
+    }
+    function schedule() {
+        if (queued) return;
+        queued = true;
+        setTimeout(function () { queued = false; apply(); }, 16);
+    }
+    new MutationObserver(schedule).observe(document.body, {
+        childList: true, subtree: true,
+        attributes: true, attributeFilter: ['aria-label', 'title']
+    });
+    setTimeout(buildMap, 1200);
+    schedule();
+    window.__dshImageCapabilityApply = apply;
+})();

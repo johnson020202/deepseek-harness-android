@@ -21,6 +21,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -78,6 +80,8 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageLoaded;
     private boolean loading;
+    private boolean backPending;
+    private OnBackInvokedCallback backCallback;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -102,6 +106,12 @@ public final class MainActivity extends Activity {
         rootView.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(rootView);
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            backCallback = this::handleBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+        }
 
         // Edge-to-edge: bars stay transparent and the page owns the insets.
         // The WebView receives them as CSS variables so the layout can shrink
@@ -340,7 +350,19 @@ public final class MainActivity extends Activity {
                 fileCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
+                String type = "*/*";
+                String[] accepts = params.getAcceptTypes();
+                ArrayList<String> mimeTypes = new ArrayList<>();
+                if (accepts != null) {
+                    for (String accept : accepts) {
+                        if (accept != null && accept.indexOf('/') > 0) mimeTypes.add(accept);
+                    }
+                }
+                if (!mimeTypes.isEmpty()) {
+                    type = mimeTypes.get(0);
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toArray(new String[0]));
+                }
+                intent.setType(type);
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try {
                     startActivityForResult(Intent.createChooser(intent, "选择文件"), REQ_FILE);
@@ -487,12 +509,40 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack();
-        else moveTaskToBack(true);
+        handleBack();
+    }
+
+    /**
+     * Let the page consume Back first: menus/dialogs, then the sidebar drawer,
+     * then settings/plugin panels. Only an unconsumed Back backgrounds the app,
+     * so closing the mobile drawer returns to the current conversation.
+     */
+    private void handleBack() {
+        if (backPending) return;
+        if (webView == null || !pageLoaded) {
+            moveTaskToBack(true);
+            return;
+        }
+        backPending = true;
+        handler.postDelayed(() -> backPending = false, 700);
+        webView.evaluateJavascript(
+                "(function(){try{return window.__dshAndroidBack?window.__dshAndroidBack():'0';}"
+                        + "catch(e){return '0';}})()",
+                value -> {
+                    boolean handled = value != null
+                            && value.replace("\"", "").trim().equals("1");
+                    if (handled) return;
+                    if (webView != null && webView.canGoBack()) webView.goBack();
+                    else moveTaskToBack(true);
+                });
     }
 
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
         if (stateReceiver != null) {
             try { unregisterReceiver(stateReceiver); } catch (Exception ignored) {}
         }
