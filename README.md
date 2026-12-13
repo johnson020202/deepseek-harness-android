@@ -2,7 +2,7 @@
 
 把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
 
-当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.5-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.6-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
 
 ## 架构
 
@@ -115,7 +115,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug
 adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 debug APK 为 90,323,502 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
+当前 debug APK 为 90,323,678 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
 
 `runtime/`、`jniLibs/`、`assets/runtime/`、APK 均不入库（见 `.gitignore`），由 `tools/package-runtime.mjs` 从本机 runtime 目录重建；`tools/patch-runtime.mjs` 汇总了全部 Android 兼容补丁（幂等）。
 

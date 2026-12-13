@@ -10,8 +10,8 @@ android {
         applicationId 'com.deepseek.dsh.android'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '0.2.0-rc.2-android.5'
+        versionCode 6
+        versionName '0.2.0-rc.2-android.6'
     }
 
     buildFeatures {
