@@ -108,6 +108,7 @@ body[data-ds-dark-theme] {
 .hHd-Xa_collapsed .hHd-Xa_newSession { align-self: center; }
 .hHd-Xa_collapsed :is(button, .hHd-Xa_panelRow),
 .uV2eYG_card :is(.uV2eYG_select, .uV2eYG_add, .uV2eYG_primary),
+.uV2eYG_card :is(.iWlSmW_trigger, ._7KE1Ra_trigger),
 .wSkVaW_heroWorkspaceRow button {
   min-width: var(--ds-mobile-tap) !important;
   min-height: var(--ds-mobile-tap) !important;
