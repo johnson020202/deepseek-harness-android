@@ -104,7 +104,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug
 adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 debug APK 为 90,317,202 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
+当前 debug APK 为 90,323,502 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
 
 `runtime/`、`jniLibs/`、`assets/runtime/`、APK 均不入库（见 `.gitignore`），由 `tools/package-runtime.mjs` 从本机 runtime 目录重建；`tools/patch-runtime.mjs` 汇总了全部 Android 兼容补丁（幂等）。
 
