@@ -2,7 +2,7 @@
 
 把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
 
-当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.3-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.4-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
 
 ## 架构
 
@@ -46,6 +46,32 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
 - 任务运行期间才持 `DSH::Task` 10 分钟锁，每次状态更新续期，`finish` / `cancel` 立即释放。
 - 后台连接：45 秒一次本地 TCP 探测（1.5s 超时、不持锁），连续 2 次失败才重启引擎；配合 `START_STICKY` 常驻。实测 `kill -9` node 后约 75 秒自动恢复，`31337` 重新提供 Web UI。
 
+## 显示与沉浸式（android.4）
+
+三个显示问题的根因与修法：
+
+- **深色正文白底白字**：`tools/mobile-glass.css` 的阶段背景是硬编码浅色渐变，且深色覆盖写成
+  `[data-ds-dark-theme] html, [data-ds-dark-theme] body`——属性在 `body` 上，这两个选择器永远不匹配，
+  切深色后 token 已变白字、背景仍是浅紫渐变。现在 `html/body` 用
+  `light-dark()` 与 `var(--dsw-alias-bg-base)`，正文容器 `.EvIC1a_root/.EvIC1a_scroll` 自身绘制 token 底色，
+  不再依赖透明容器；`body[data-ds-dark-theme]` 保留兜底。实测深色正文 `#151517`、文字 `#f9fafb`，对比度 17.45:1。
+- **状态栏/导航栏不沉浸**：`MainActivity.configureWindow()` 原来按系统夜间模式给状态栏/导航栏涂实色，
+  且 `decorFitsSystemWindows` 为默认值。现在 `WindowCompat.setDecorFitsSystemWindows(false)`、
+  两栏 `Color.TRANSPARENT`、API 29+ 关闭 contrast enforcement、刘海用 `shortEdges`。
+  Web 侧 `index.html` 的 viewport 行保持不变（dsh-purge #96 锚点），在其后插入 viewport-fit 启动脚本；
+  `#root` 用 `--dsh-frame-top-clearance` / `--dsh-frame-bottom-clearance` 收缩布局，
+  `mandatorySystemGestures` 补手势条（本机 69px / 88px），键盘弹起时底部清零避免双重留白。
+- **系统栏图标不跟主题**：`mobile-extra.js` 观察 `data-ds-dark-theme` 与 `style.colorScheme`，
+  经 `DSHNative.setDarkMode()` 调 `WindowInsetsControllerCompat` 的
+  `isAppearanceLightStatusBars/NavigationBars`。实测浅色 `vsysui=LIGHT_STATUS_BAR LIGHT_NAVIGATION_BAR`，
+  深色两个标志消失。
+
+兼容性契约：本次没有改动 dsh-purge 的任何补丁锚点（viewport 行逐字节保留），安装/重启没有覆盖
+`profiles/*/cordis.patch.yml`、`package.json` bundles、`prompt-inject.md`、`dsh-purge/`、`redteam/`；
+升级后 `profiles/web/package.json` 仍含 `dsh-purge`，`agent-default-model` 仍为 `wbcn / cn:glm-5.4`。
+需要说明：`dsh-purge` bundle 配置里 `autoApplyOnStart` 当前为 `false`，runtime 摘要变化后补丁会处于
+pending；本次升级后已手动 `dsh-purge --apply`，`--status` 为 0 pending。
+
 ## 构建
 
 ```bash
@@ -59,7 +85,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug
 adb install -r -t app-shell/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 debug APK 为 90,314,818 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
+当前 debug APK 为 90,317,202 bytes（86.1 MiB；gzip payload 38.9MiB + jniLibs 内容哈希去重后 109.8MiB）。
 
 `runtime/`、`jniLibs/`、`assets/runtime/`、APK 均不入库（见 `.gitignore`），由 `tools/package-runtime.mjs` 从本机 runtime 目录重建；`tools/patch-runtime.mjs` 汇总了全部 Android 兼容补丁（幂等）。
 
@@ -118,6 +144,11 @@ tools/release.sh --no-push          # 只本地构建提交
 认证读 `~/.gh_token`（或已导出的 `GH_TOKEN`），token 不写入仓库与 git 配置。版本号只增不减，每次出包都必须发版，保证远程随时可下载。
 
 ## 已验证（真机 arm64）
+- android.4 沉浸式：WebView 收到 `--dsh-frame-top-clearance=69px`、`--dsh-frame-bottom-clearance=88px`（手势导航），`#root` 高度 716px = 872 − 69 − 88；应用窗口 `mAttrs` 无实色 status/navigationBarColor，`APPEARANCE_CONTROLLED` 生效。
+- android.4 图标反色：浅色应用窗口 `vsysui=LIGHT_STATUS_BAR LIGHT_NAVIGATION_BAR`；切深色后该行消失，切回浅色恢复。
+- android.4 深色正文：`body`/`.EvIC1a_root` 背景 `rgb(21,21,23)`，正文 `rgb(249,250,251)`，对比度 17.45:1；浅色下背景 `#fff`。
+- android.4 用户态文件：安装+首启动后 `profiles/web/cordis.patch.yml` 仍保留 wbcn provider 列表与 `provider: wbcn / model: cn:glm-5.4`，`package.json` bundles 仍含 `dsh-purge`，`prompt-inject.md` 24,455 bytes 未被覆盖。
+- android.4 插件补丁：`dsh-purge --apply` 后 `--status` 0 pending（7 项 na、2 项 skipped 为宿主不适用）。
 
 - 干净首启（83.5MB 构建，`pm clear` 后）：`runtime-payload.bin` 全量解包、symlink、node 启动、token URL、WebView 加载、默认 workspace 自动选中、API key 恢复后正常；二次启动 `am start -W` TotalTime 692ms。
 - 模型真实回复：`Say clean-ok` → `clean-ok`，`Completed in 1s`，1 turn，5.7K tokens，provider `deepseek-official`。
@@ -133,6 +164,9 @@ tools/release.sh --no-push          # 只本地构建提交
 - 后台自愈：`kill -9` 引擎 node 进程后，45–75 秒内重新拉起新 node 进程，`31337` 恢复服务（HTTP 401 鉴权响应）。
 - liquid glass：WebView 计算样式 `backdrop-filter=blur(26px) saturate(1.8)`，`body` 为 radial-gradient 舞台；折叠侧栏「实时动态」按钮尺寸 40×40。
 ## 未达成 / 已知限制
+- android.4 验证时设备仍是凭据锁屏，无法截图取色；正文对比度用 WebView 计算样式计算，系统栏用 `dumpsys window windows` 属性确认，未做肉眼截图比对。
+- 契约自检里的模型工具冒烟（purge_status / bash / glob）本次被上游 WB 连接错误阻断（turn 以 TRANSPORT 失败），未拿到工具真实回传，不能记为通过。
+- `dsh-purge` 的 `autoApplyOnStart` 在 bundle 中为 false；本实例靠手动 `--apply` 恢复 0 pending。若未来要求升级后自动重打，需要插件侧开启该开关或提供 runtime 补丁 hook。
 
 - 用户提出的「启动快 100 倍、运行稳定 100 倍、模型回复快 100 倍」是目标，不是实测结论：当前启动与旧版同一量级（675ms vs 606ms），模型回复约 1s，未达 100 倍。
 - 「耗电减少 100 倍、后台连接增加 100 倍」同样是目标口径：本轮已移除空闲 1 小时唤醒锁、加入 45s 健康探测与自动重启，但未做整机 mAh 或连接成功率对比，不按 100 倍实测宣传。

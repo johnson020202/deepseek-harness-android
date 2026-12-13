@@ -339,4 +339,28 @@ console.log('patched: home skeleton');
   }
 }
 
+// 12. Web 前端：viewport-fit=cover（安全区/刘海） ---------------------------
+// 契约：不改动 dsh-purge 补丁 #96 依赖的 viewport 行（逐字节保留），
+// 而是在其后插入一段启动脚本，在解析阶段把同一个 meta 的 content 扩展为
+// viewport-fit=cover。这样插件补丁锚点不变，首帧也已经是 cover。
+{
+  const file = path.join(nm, '@deepseek-ai/dsh-web-frontend/dist/index.html');
+  const marker = 'data-dsh-viewport-fit="1"';
+  const anchor = '<meta name="viewport" content="width=device-width, initial-scale=1" />';
+  const broken = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" data-dsh-viewport-fit="1" />';
+  const tag = anchor + '\n    <script data-dsh-viewport-fit="1">(function(){var m=document.querySelector(\'meta[name="viewport"]\');if(m)m.setAttribute(\'content\',\'width=device-width, initial-scale=1, viewport-fit=cover\');})();</script>';
+  let s = read(file);
+  if (s.includes(anchor) && s.includes(marker)) {
+    console.log('skip (already patched): viewport-fit');
+  } else if (s.includes(broken)) {
+    write(file, s.replace(broken, tag));
+    console.log('repaired: viewport-fit (restored plugin anchor)');
+  } else if (s.includes(anchor)) {
+    write(file, s.replace(anchor, tag));
+    console.log('patched: viewport-fit');
+  } else {
+    throw new Error('web frontend: viewport meta anchor missing');
+  }
+}
+
 console.log('done');

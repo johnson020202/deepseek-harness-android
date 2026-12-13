@@ -97,3 +97,39 @@
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('pageshow', schedule);
 })();
+
+
+/* Edge-to-edge theme sync: tell Android which palette is actually applied.
+   ThemePresenter writes style.colorScheme and body[data-ds-dark-theme]; the
+   observer mirrors that to the window bar icon appearance. */
+(function () {
+    if (window.__dshThemeBridge) return;
+    window.__dshThemeBridge = true;
+    var last = null;
+    function isDark() {
+        var b = document.body;
+        if (!b) return false;
+        if (b.hasAttribute('data-ds-dark-theme')) return true;
+        var cs = (getComputedStyle(document.documentElement).colorScheme || '').toLowerCase();
+        return cs.indexOf('dark') >= 0;
+    }
+    function push() {
+        var dark = isDark();
+        if (dark === last) return;
+        last = dark;
+        try {
+            if (window.DSHNative && window.DSHNative.setDarkMode) window.DSHNative.setDarkMode(dark);
+        } catch (e) {}
+    }
+    new MutationObserver(push).observe(document.documentElement, {
+        attributes: true, attributeFilter: ['style', 'data-ds-dark-theme']
+    });
+    if (document.body) {
+        new MutationObserver(push).observe(document.body, {
+            attributes: true, attributeFilter: ['style', 'class', 'data-ds-dark-theme']
+        });
+    }
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', push);
+    push();
+})();

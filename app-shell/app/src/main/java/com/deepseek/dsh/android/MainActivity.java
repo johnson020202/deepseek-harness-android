@@ -20,6 +20,7 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -38,6 +39,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import org.json.JSONObject;
 
@@ -58,7 +64,10 @@ public final class MainActivity extends Activity {
     private static final int REQ_MEDIA = 43;
 
     private WebView webView;
+    private FrameLayout rootView;
     private LinearLayout splash;
+    private int frameTop;
+    private int frameBottom;
     private ProgressBar progress;
     private TextView status;
     private TextView errorView;
@@ -81,22 +90,37 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         configureWindow();
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
+        rootView = new FrameLayout(this);
+        rootView.setBackgroundColor(themeBackground());
         webView = new WebView(this);
         configureWebView();
         webView.setVisibility(View.INVISIBLE);
-        FrameLayout content = new FrameLayout(this);
-        content.setPadding(0, dp(24), 0, dp(24));
-        content.addView(webView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(content, new FrameLayout.LayoutParams(
+        rootView.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         splash = buildSplash();
-        root.addView(splash, new FrameLayout.LayoutParams(
+        rootView.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(root);
+        setContentView(rootView);
+
+        // Edge-to-edge: bars stay transparent and the page owns the insets.
+        // The WebView receives them as CSS variables so the layout can shrink
+        // without painting under the gesture area.
+        ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            // Gesture navigation reports navigationBars.bottom = 0; the handle
+            // area lives in mandatorySystemGestures, so take the larger one.
+            Insets gestures = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.mandatorySystemGestures());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            frameTop = bars.top;
+            // adjustResize already excludes the keyboard; keeping the gesture
+            // inset then would leave an extra gap above the keyboard.
+            frameBottom = ime.bottom > 0 ? 0 : Math.max(bars.bottom, gestures.bottom);
+            dispatchFrameInsets();
+            return windowInsets;
+        });
 
         requestNotificationPermission();
         stateReceiver = new BroadcastReceiver() {
@@ -111,20 +135,48 @@ public final class MainActivity extends Activity {
         handler.post(poll);
     }
 
-    private void configureWindow() {
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+    private boolean isNightMode() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int color = night ? Color.parseColor("#0B0F14") : Color.WHITE;
+    }
+
+    private int themeBackground() {
+        return isNightMode() ? Color.parseColor("#151517") : Color.WHITE;
+    }
+
+    private void configureWindow() {
         Window window = getWindow();
-        window.setStatusBarColor(color);
-        window.setNavigationBarColor(color);
-        int flags = window.getDecorView().getSystemUiVisibility();
-        if (night) {
-            flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        } else {
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.setNavigationBarDividerColor(Color.TRANSPARENT);
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(attributes);
         }
-        window.getDecorView().setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        applyBarAppearance(isNightMode());
+    }
+
+    /** Status/navigation icon polarity follows the app palette, not the system. */
+    private void applyBarAppearance(boolean dark) {
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setAppearanceLightStatusBars(!dark);
+        controller.setAppearanceLightNavigationBars(!dark);
+    }
+
+    private void dispatchFrameInsets() {
+        if (webView == null) return;
+        String js = "(function(){var r=document.documentElement;"
+                + "r.style.setProperty('--dsh-frame-top-clearance','" + frameTop + "px');"
+                + "r.style.setProperty('--dsh-frame-bottom-clearance','" + frameBottom + "px');})();";
+        webView.evaluateJavascript(js, null);
     }
 
     private LinearLayout buildSplash() {
@@ -132,19 +184,20 @@ public final class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(36), dp(96), dp(36), dp(36));
-        box.setBackgroundColor(Color.WHITE);
+        boolean night = isNightMode();
+        box.setBackgroundColor(themeBackground());
 
         TextView title = new TextView(this);
         title.setText("DeepSeek Harness");
         title.setTextSize(26);
-        title.setTextColor(Color.parseColor("#111111"));
+        title.setTextColor(night ? Color.parseColor("#F9FAFB") : Color.parseColor("#111111"));
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
         box.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText("本地引擎 · Android");
         subtitle.setTextSize(13);
-        subtitle.setTextColor(Color.parseColor("#666666"));
+        subtitle.setTextColor(night ? Color.parseColor("#A1A1AA") : Color.parseColor("#666666"));
         subtitle.setPadding(0, dp(6), 0, 0);
         box.addView(subtitle);
 
@@ -156,7 +209,7 @@ public final class MainActivity extends Activity {
         status = new TextView(this);
         status.setText("正在准备本地运行时…");
         status.setTextSize(13);
-        status.setTextColor(Color.parseColor("#666666"));
+        status.setTextColor(night ? Color.parseColor("#A1A1AA") : Color.parseColor("#666666"));
         status.setPadding(0, dp(14), 0, 0);
         box.addView(status);
 
@@ -241,7 +294,10 @@ public final class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(false);
         settings.setUseWideViewPort(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        webView.setBackgroundColor(Color.WHITE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            settings.setAlgorithmicDarkeningAllowed(false);
+        }
+        webView.setBackgroundColor(Color.TRANSPARENT);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         webView.addJavascriptInterface(new NativeBridge(), "DSHNative");
@@ -268,6 +324,7 @@ public final class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 splash.setVisibility(View.GONE);
                 injectAssets();
+                dispatchFrameInsets();
             }
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -453,6 +510,11 @@ public final class MainActivity extends Activity {
     private final class NativeBridge {
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public boolean isAndroid() { return true; }
+
+        /** 主题桥：状态栏/导航栏图标跟随页面实际调色板。 */
+        @JavascriptInterface public void setDarkMode(boolean dark) {
+            runOnUiThread(() -> applyBarAppearance(dark));
+        }
 
         /** 实时动态开关状态（SharedPreferences，跨重启保留）。 */
         @JavascriptInterface public boolean liveUpdatesEnabled() {
