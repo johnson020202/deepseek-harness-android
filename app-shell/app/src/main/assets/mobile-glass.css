@@ -1,196 +1,214 @@
-/* Liquid glass skin (source: liquid-glass-261211 tokens)
-   - translucent surfaces over a soft gradient stage
-   - occlusion from blur+saturate, 1px specular rim, layered shadows
-   - only surface/edge styling; DSH text tokens stay untouched for contrast */
+/* Quiet workspace. Surfaces follow the in-app palette, not Android night mode. */
 :root {
-  --dshg-blur: 22px;
-  --dshg-sat: 180%;
-  --dshg-surface: rgba(255, 255, 255, 0.55);
-  --dshg-surface-strong: rgba(255, 255, 255, 0.72);
-  --dshg-rim: rgba(255, 255, 255, 0.65);
-  --dshg-edge: rgba(10, 20, 40, 0.08);
-  --dshg-shadow: 0 12px 32px rgba(16, 28, 56, 0.14), 0 2px 6px rgba(16, 28, 56, 0.08);
-  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
-  --dshg-radius: 18px;
-  --dshg-ease: cubic-bezier(0.23, 1, 0.32, 1);
-}
-[data-ds-dark-theme] {
-  --dshg-surface: rgba(20, 24, 32, 0.55);
-  --dshg-surface-strong: rgba(24, 29, 39, 0.72);
-  --dshg-rim: rgba(255, 255, 255, 0.14);
-  --dshg-edge: rgba(0, 0, 0, 0.4);
-  --dshg-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --dshg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-}
-
-/* Stage: follow DSH palette tokens. The server boot CSS hardcodes #fff and can
-   be stale when the app theme differs from the system, so the stage must never
-   hardcode a light base. The conversation surface paints the token itself. */
-html {
-  background-color: light-dark(#fff, #151517) !important;
-}
-body {
-  background-color: var(--dsw-alias-bg-base, light-dark(#fff, #151517)) !important;
-  background-image: none !important;
-}
-body[data-ds-dark-theme] {
-  background-color: var(--dsw-alias-bg-base, #151517) !important;
-}
-
-/* Conversation surface: opaque token base, so a missing/transparent token can
-   never expose the white WebView window behind the page. */
-.EvIC1a_root,
-.EvIC1a_scroll,
-.wSkVaW_root,
-.wSkVaW_main {
-  background-color: var(--dsw-alias-bg-base, light-dark(#fff, #151517)) !important;
-  background-image: none !important;
-}
-
-/* Frame stays transparent so the stage shows through. */
-.pI_x6G_frame,
-.bhn1Oq_root {
-  background: transparent !important;
-}
-
-/* Sidebar / rail */
-.hHd-Xa_root,
-.hHd-Xa_sidebarCol > div,
-.bhn1Oq_rail {
-  background: var(--dshg-surface) !important;
-  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  border-right: 1px solid var(--dshg-edge);
-  box-shadow: var(--dshg-inner);
-}
-
-/* Header bar */
-.wSkVaW_header,
-.wSkVaW_headerRow {
-  background: var(--dshg-surface) !important;
-  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  border-bottom: 1px solid var(--dshg-edge);
-  box-shadow: var(--dshg-inner);
-}
-
-/* Composer card */
-.uV2eYG_card {
-  background: var(--dshg-surface-strong) !important;
-  -webkit-backdrop-filter: blur(calc(var(--dshg-blur) + 4px)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(calc(var(--dshg-blur) + 4px)) saturate(var(--dshg-sat));
-  border: 1px solid var(--dshg-rim) !important;
-  border-radius: 22px !important;
-  box-shadow: var(--dshg-shadow), var(--dshg-inner) !important;
-}
-
-/* Menus, popovers, dialogs, panels */
-[role="menu"],
-[role="listbox"],
-[role="dialog"],
-.VOzbGW_panel,
-.QsffPG_menu,
-.dshp-panel {
-  background: var(--dshg-surface-strong) !important;
-  -webkit-backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  backdrop-filter: blur(var(--dshg-blur)) saturate(var(--dshg-sat));
-  border: 1px solid var(--dshg-rim) !important;
-  border-radius: var(--dshg-radius) !important;
-  box-shadow: var(--dshg-shadow), var(--dshg-inner) !important;
-}
-
-/* Tool / command cards read as glass tiles */
-._block_10eou_7,
-._card_10eou_1,
-.bOPqQW_card {
-  background: var(--dshg-surface) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  backdrop-filter: blur(14px) saturate(150%);
-  border: 1px solid var(--dshg-edge) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 6px 18px rgba(16, 28, 56, 0.08), var(--dshg-inner) !important;
-}
-
-/* Controls: spring press, glass rim */
-button,
-[role="button"] {
-  transition: transform 0.22s var(--dshg-ease), background-color 0.2s var(--dshg-ease),
-    box-shadow 0.22s var(--dshg-ease);
-}
-button:active,
-[role="button"]:active {
-  transform: scale(0.975);
-}
-.uV2eYG_add,
-.uV2eYG_primary {
-  border-radius: 12px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
-/* Live updates pill (injected by mobile-extra.js) */
-.dsh-live-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  margin: 6px 8px;
-  padding: 0 12px;
-  border: 1px solid var(--dshg-rim);
-  border-radius: 14px;
-  background: var(--dshg-surface);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  backdrop-filter: blur(16px) saturate(170%);
-  box-shadow: 0 4px 14px rgba(16, 28, 56, 0.1), var(--dshg-inner);
-  color: inherit;
-  font: 12px/1 var(--ds-font-sans, system-ui, sans-serif);
-  cursor: pointer;
-}
-.dsh-live-toggle .dsh-live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #8b93a3;
-  box-shadow: 0 0 0 3px rgba(139, 147, 163, 0.18);
-  transition: background 0.2s var(--dshg-ease), box-shadow 0.2s var(--dshg-ease);
-}
-.dsh-live-toggle[aria-pressed="true"] .dsh-live-dot {
-  background: #18b981;
-  box-shadow: 0 0 0 3px rgba(24, 185, 129, 0.2), 0 0 10px rgba(24, 185, 129, 0.55);
-}
-.dsh-live-toggle[aria-pressed="false"] {
-  opacity: 0.72;
-}
-.hHd-Xa_collapsed .dsh-live-toggle {
-  justify-content: center;
-  padding: 0;
-}
-.hHd-Xa_collapsed .dsh-live-toggle .dsh-live-label {
-  display: none;
-}
-
-/* Collapsed rail: keep a 40px square hit target for the live toggle. */
-.hHd-Xa_collapsed .dsh-live-toggle {
-  width: 40px;
-  height: 40px;
-  margin: 4px;
-}
-
-/* Edge-to-edge: native Android passes the real system-bar insets into these
-   variables; env() stays as the browser/cutout fallback. The frame shrinks so
-   the bars show the stage color and the sticky composer never paints under the
-   gesture area. */
-:root {
+  --quiet-canvas: #fff;
+  --quiet-panel: #fff;
+  --quiet-rail: #f4f6fb;
+  --quiet-line: #e3e7ef;
+  --quiet-stroke: #cdd5e3;
+  --quiet-ink: #172237;
+  --quiet-muted: #526077;
+  --quiet-blue: #284fc9;
+  --quiet-tint: #e4ebff;
+  --quiet-send: #3459dc;
+  --quiet-live: #087555;
+  --quiet-shadow: 0 3px 12px #192c5210;
+  --dshg-shadow: 0 12px 32px #13295224;
+  --quiet-body: max(1rem, var(--dsh-content-font-size, 16px));
+  --quiet-caption: .875rem;
+  --quiet-title: clamp(1.45rem, 6vw, 1.85rem);
+  --quiet-control: 48px;
+  --quiet-radius: 14px;
+  --quiet-ease: 140ms ease-out;
   --dsh-frame-top-clearance: env(safe-area-inset-top, 0px);
   --dsh-frame-bottom-clearance: env(safe-area-inset-bottom, 0px);
+  --dsh-frame-left-clearance: env(safe-area-inset-left, 0px);
+  --dsh-frame-right-clearance: env(safe-area-inset-right, 0px);
 }
-html.dsh-android,
-html.dsh-android body {
+[data-ds-dark-theme] {
+  --quiet-canvas: #151517;
+  --quiet-panel: #21232b;
+  --quiet-rail: #191b22;
+  --quiet-line: #303540;
+  --quiet-stroke: #454e61;
+  --quiet-ink: #eef1fc;
+  --quiet-muted: #b4bfd3;
+  --quiet-blue: #afc5ff;
+  --quiet-tint: #263659;
+  --quiet-live: #66dcb6;
+  --quiet-shadow: none;
+  --dshg-shadow: 0 8px 24px #0003;
+}
+
+/* Paint behind both system bars, inset content once (including landscape cutouts). */
+html.dsh-android, html.dsh-android body {
   height: 100%;
   overflow: hidden;
+  background: var(--dsw-alias-bg-base, var(--quiet-canvas)) !important;
 }
 html.dsh-android #root {
   box-sizing: border-box;
-  height: calc(100% - var(--dsh-frame-top-clearance) - var(--dsh-frame-bottom-clearance));
-  height: calc(100dvh - var(--dsh-frame-top-clearance) - var(--dsh-frame-bottom-clearance));
-  margin-top: var(--dsh-frame-top-clearance);
+  height: 100%;
+  padding: var(--dsh-frame-top-clearance) var(--dsh-frame-right-clearance)
+           var(--dsh-frame-bottom-clearance) var(--dsh-frame-left-clearance);
+}
+.EvIC1a_root, .EvIC1a_scroll, .wSkVaW_root, .wSkVaW_main {
+  background: var(--dsw-alias-bg-base, var(--quiet-canvas)) !important;
+}
+
+/* No filter on the header: it would re-anchor fixed popovers. */
+.wSkVaW_header:not(.wSkVaW_headerBlank) {
+  border-bottom: 1px solid var(--quiet-line) !important;
+}
+.wSkVaW_headerBlank { border-bottom: 0 !important; }
+.wSkVaW_crumbCurrent {
+  color: var(--quiet-ink) !important;
+  font-weight: 600 !important;
+  font-size: 1rem !important;
+  line-height: 1.4 !important;
+}
+.wSkVaW_tabs {
+  gap: 6px !important;
+  padding: 2px 0 8px !important;
+  margin-top: 4px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wSkVaW_tab {
+  flex: none;
+  padding: 0 12px !important;
+  min-height: var(--quiet-control);
+  border-radius: var(--quiet-radius);
+  font-size: var(--quiet-caption) !important;
+  color: var(--quiet-muted) !important;
+}
+.wSkVaW_tabActive, .hHd-Xa_panelRow.hHd-Xa_panelActive,
+.hHd-Xa_root .hHd-Xa_newSession {
+  color: var(--quiet-blue) !important;
+  background: var(--quiet-tint) !important;
+  font-weight: 600 !important;
+}
+.wSkVaW_tabActive::after { display: none; }
+.pI_x6G_sidebarCol, .hHd-Xa_root {
+  background: var(--quiet-rail) !important;
+  border-right: none !important;
+}
+.hHd-Xa_newSession, .hHd-Xa_panelRow, .hHd-Xa_iconButton {
+  border-radius: var(--quiet-radius) !important;
+}
+.hHd-Xa_newSession { border: 0 !important; }
+
+/* Keep the brand, workspace picker and editor as three distinct levels. */
+.pXSMma_headline {
+  flex-direction: column;
+  color: var(--quiet-ink) !important;
+  font-size: var(--quiet-title) !important;
+  line-height: 1.3 !important;
+  font-weight: 600 !important;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.pXSMma_fishHitbox {
+  width: 64px;
+  height: 64px;
+  background: var(--quiet-tint);
+  border-radius: 22px;
+}
+.pXSMma_fish, .pXSMma_folder { color: var(--quiet-blue) !important; }
+.pXSMma_previewBadge {
+  align-self: center !important;
+  color: var(--quiet-muted) !important;
+  background: var(--quiet-rail) !important;
+}
+.pXSMma_workspace {
+  min-height: var(--quiet-control) !important;
+  font-size: var(--quiet-caption) !important;
+}
+.uV2eYG_card {
+  background: var(--quiet-panel) !important;
+  border: 1px solid var(--quiet-stroke) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--quiet-shadow) !important;
+  font-size: var(--quiet-body) !important;
+  line-height: 1.55 !important;
+  transition: border-color var(--quiet-ease);
+}
+.uV2eYG_card:focus-within { border-color: var(--quiet-blue) !important; }
+.uV2eYG_input { caret-color: var(--quiet-blue) !important; }
+.uV2eYG_placeholder { color: var(--quiet-muted) !important; }
+.uV2eYG_add, .uV2eYG_primary {
+  border-radius: 50% !important;
+  transition: background-color var(--quiet-ease), opacity var(--quiet-ease);
+}
+.uV2eYG_add {
+  background: var(--quiet-rail) !important;
+  color: var(--quiet-ink) !important;
+}
+.uV2eYG_primary {
+  background: var(--quiet-send) !important;
+  transform: none !important;
+}
+.uV2eYG_primary:disabled {
+  background: var(--quiet-rail) !important;
+  color: var(--quiet-muted) !important;
+  opacity: 1 !important;
+}
+
+[role="menu"], [role="listbox"], [role="dialog"],
+.VOzbGW_panel, .QsffPG_menu, .dshp-panel {
+  background: var(--quiet-panel) !important;
+  border: 1px solid var(--quiet-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--dshg-shadow) !important;
+}
+._block_10eou_7, ._card_10eou_1, .bOPqQW_card {
+  background: var(--quiet-rail) !important;
+  border: 1px solid var(--quiet-line) !important;
+  border-radius: var(--quiet-radius) !important;
+  box-shadow: none !important;
+}
+
+.dsh-live-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--quiet-control);
+  gap: 10px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--quiet-radius);
+  background: transparent;
+  color: var(--quiet-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.dsh-live-dot {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.dsh-live-toggle[aria-pressed="true"] .dsh-live-dot {
+  background: var(--quiet-live);
+  border-color: var(--quiet-live);
+}
+.hHd-Xa_collapsed .dsh-live-toggle { width: var(--quiet-control); padding: 0; }
+.hHd-Xa_collapsed .dsh-live-label { display: none; }
+html.dsh-android :is(button, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--quiet-blue) !important;
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .dsh-live-toggle:hover, .wSkVaW_tab:not(.wSkVaW_tabActive):hover,
+  .uV2eYG_add:enabled:hover { background: var(--quiet-tint) !important; }
+  .uV2eYG_primary:enabled:hover { background: #264ac6 !important; }
+}
+:is(.dsh-live-toggle, .hHd-Xa_newSession, .wSkVaW_tab, .uV2eYG_primary, .uV2eYG_add):enabled:active {
+  opacity: .7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .uV2eYG_card, .uV2eYG_add, .uV2eYG_primary, .dsh-sidebar-scrim {
+    transition: none !important;
+  }
+  .pXSMma_fish { animation: none !important; }
 }

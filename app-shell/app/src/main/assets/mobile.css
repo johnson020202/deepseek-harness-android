@@ -20,8 +20,8 @@
    ============================================================ */
 
 :root {
-  /* 触摸友好：点击目标最小 44px */
-  --ds-mobile-tap: 44px;
+  /* 触摸友好：主要操作最小 48px */
+  --ds-mobile-tap: 48px;
   /* 鲸鱼蓝皮肤（与桌面版 deepdive 一致） */
   --dsw-alias-brand-primary: #4D6BFE !important;
   --dsw-alias-brand-primary-hover: #5B7CFF !important;
@@ -140,7 +140,7 @@ input[type="search"] {
 @media (orientation: portrait) {
   html,
   body {
-    font-size: 15.5px;
+    font-size: 100%;
   }
 
   /* 会话/回答内容宽度：竖屏给足空间 */
@@ -220,7 +220,7 @@ input[type="search"] {
 @media (max-height: 520px) and (orientation: landscape) {
   html,
   body {
-    font-size: 14.5px;
+    font-size: 100%;
   }
   ._rail_1hk8w_10 {
     gap: 8px;
@@ -251,16 +251,6 @@ input[type="search"] {
   }
 }
 
-/* ============ 窄屏：会话标题栏给左上角三条杠让位 ============
-   聊天区顶部 header（会话标题/面包屑）默认左 padding 20px，
-   会被 fixed 在左上角（8px 起、宽 36px）的三条杠按钮盖住；
-   窄屏下把标题栏左内边距加大，让标题从三条杠右侧开始。 */
-@media (max-width: 640px) {
-  .wSkVaW_header {
-    padding-left: 52px !important;
-  }
-}
-
 /* ============ 窄屏：正文与输入框扩宽 ============
    桌面端为三列布局预留了大量左右内缩（消息区 padding 32px、
    输入框 clearance 16+inset 8 = 24px），窄屏（竖屏/手机横屏）下
@@ -271,11 +261,6 @@ input[type="search"] {
   .Md3f7G_scroll {
     padding-left: 8px !important;
     padding-right: 8px !important;
-  }
-  /* 输入框 dock 更宽：clearance/inset 收小 */
-  .wSkVaW_root {
-    --dsh-composer-side-clearance: 4px !important;
-    --dsh-composer-dock-inset: 4px !important;
   }
   /* 滚动条不占宽度，避免压缩输入栏（有会话时按钮重叠的根因） */
   .wSkVaW_scrollBody,
@@ -291,24 +276,8 @@ input[type="search"] {
   }
 }
 
-/* ============ 窄屏：输入栏右侧按钮保持一行且不重叠 ============
-   InputBar 的 trailing 一行排开（审核模式按钮 + 模型名 + token 计量），
-   窄屏下直接换行会让审核按钮掉到下一行、输入框变高；
-   这里保持一行（nowrap），通过压缩模型名宽度与按钮间距避免重叠。 */
 @media (max-width: 640px) {
-  .uV2eYG_trailing,
-  .uV2eYG_modes,
-  .uV2eYG_tools {
-    flex-wrap: nowrap !important;
-  }
-  .uV2eYG_trailing,
-  .uV2eYG_modes {
-    gap: 6px !important;
-  }
-  .uV2eYG_select {
-    max-width: 26vw !important;
-    font-size: 12px !important;
-  }
+  .uV2eYG_select { max-width: 26vw !important; }
 }
 
 /* ============ 窄屏：Bash 工具卡片防横向溢出 ============
@@ -326,53 +295,14 @@ input[type="search"] {
   }
 }
 
-/* ============ 插件按钮（mobile.js 注入，三条杠下方） ============
-   窄屏下侧边栏里的插件入口不易触达，改为左上角三条杠下方的
-   图标按钮（fixed 定位由 JS 设置）；点击打开插件管理面板。 */
-.dsh-mobile-plugin-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary, #8b98a9);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-.dsh-mobile-plugin-btn:active {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08));
-  color: var(--dsw-alias-label-primary, #e6edf3);
-}
-.dsh-mobile-plugin-btn svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-}
-
-/* ============ 窄屏：插件按钮定位到三条杠下方 ============
-   核心渲染的插件按钮（header.utilities 里的 [data-cordis-badge]，
-   单一实例）默认在右上角；CSS position:fixed 挪到左上角三条杠
-   正下方。不动 DOM（按钮留在 #root 内，React 事件委托才有效），
-   只改样式；隐藏宽版按钮文字，只留图标。 */
+/* Keep the plugin action in the header, clear of the sidebar toggle. */
 @media (max-width: 1024px) {
   .wSkVaW_headerUtilities [data-cordis-badge] {
-    position: fixed !important;
-    top: 52px !important;
-    left: 8px !important;
-    width: 32px !important;
-    height: 32px !important;
-    margin: 0 !important;
-    padding: 0 6px !important;
-    gap: 4px !important;
-    border-radius: 8px !important;
-    font-size: 12px !important;
-    z-index: 1000 !important;
-    background: transparent !important;
+    box-sizing: border-box;
+    width: var(--quiet-control) !important;
+    height: var(--quiet-control) !important;
+    justify-content: center;
+    padding: 0 !important;
   }
   .wSkVaW_headerUtilities [data-cordis-badge] > span {
     display: none !important;
@@ -440,8 +370,8 @@ input[type="search"] {
    ============================================================ */
 @media (max-width: 768px) {
   /* 侧栏占位列永远保持收起轨道宽度；展开的侧栏由 fixed 抽屉覆盖。 */
-  .pI_x6G_frame {
-    grid-template-columns: 56px minmax(0, 1fr) !important;
+  .pI_x6G_frame[data-rightbar-collapsed] {
+    grid-template-columns: 56px minmax(0, 1fr) 0 !important;
   }
   .pI_x6G_sidebarCol {
     width: 56px !important;
@@ -454,16 +384,14 @@ input[type="search"] {
     position: fixed !important;
     top: var(--dsh-frame-top-clearance, 0px) !important;
     bottom: var(--dsh-frame-bottom-clearance, 0px) !important;
-    left: 0 !important;
+    left: var(--dsh-frame-left-clearance, 0px) !important;
     width: min(82vw, 320px) !important;
     height: auto !important;
     z-index: 80 !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
-    background: var(--dshg-surface-strong, var(--dsw-alias-bg-base, #fff)) !important;
-    -webkit-backdrop-filter: blur(var(--dshg-blur, 22px)) saturate(var(--dshg-sat, 180%));
-    backdrop-filter: blur(var(--dshg-blur, 22px)) saturate(var(--dshg-sat, 180%));
-    border-right: 1px solid var(--dshg-edge, rgba(10, 20, 40, 0.08));
+    background: var(--quiet-panel) !important;
+    border-right: 1px solid var(--quiet-line);
     box-shadow: var(--dshg-shadow, 0 12px 32px rgba(0, 0, 0, 0.18));
   }
 
@@ -477,8 +405,6 @@ input[type="search"] {
     inset: 0;
     z-index: 70;
     background: rgba(0, 0, 0, 0.36);
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.18s ease;
@@ -499,9 +425,7 @@ input[type="search"] {
     min-width: 0 !important;
   }
   .wSkVaW_titleRow {
-    overflow: hidden !important;
-    white-space: nowrap !important;
-    text-overflow: ellipsis !important;
+    flex-wrap: wrap;
   }
 
   /* 窄屏弹层：长描述允许两行，弹层内部滚动。 */
@@ -521,25 +445,59 @@ input[type="search"] {
     line-height: 1.45 !important;
   }
 
-  /* 触控目标：侧栏 44px，主输入区至少 40px（避免窄屏按钮重叠）。 */
-  .hHd-Xa_iconButton,
-  .hHd-Xa_newSession,
-  .hHd-Xa_panelRow,
-  .VOzbGW_navCell,
-  [role="menuitem"],
-  [role="option"] {
-    min-width: 44px !important;
-    min-height: 44px !important;
+  .hHd-Xa_iconButton, .hHd-Xa_newSession, .hHd-Xa_panelRow,
+  .VOzbGW_navCell, [role="menuitem"], [role="option"],
+  .uV2eYG_add, .uV2eYG_primary {
+    min-width: var(--quiet-control) !important;
+    min-height: var(--quiet-control) !important;
   }
-  .uV2eYG_add,
-  .uV2eYG_primary {
-    min-width: 40px !important;
-    min-height: 40px !important;
+  .hHd-Xa_root.hHd-Xa_collapsed {
+    padding: 4px !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
-
-  /* 插件 badge 不再落到状态栏。 */
-  .wSkVaW_headerUtilities [data-cordis-badge] {
-    top: calc(var(--dsh-frame-top-clearance, 0px) + 8px) !important;
+  .hHd-Xa_collapsed .hHd-Xa_logoRow {
+    height: var(--quiet-control) !important;
+    margin-bottom: 6px !important;
+  }
+  .hHd-Xa_collapsed .hHd-Xa_panelList { gap: 4px !important; }
+  .hHd-Xa_collapsed .hHd-Xa_footerActions { flex-direction: column; }
+  .pI_x6G_handle[data-side="sidebar"] { display: none; }
+  .wSkVaW_headerUtilities {
+    gap: 4px !important;
+    margin-left: 4px !important;
+  }
+  .wSkVaW_titleCluster { flex-basis: 7rem !important; }
+  .wSkVaW_body {
+    --dsh-composer-side-clearance: 8px !important;
+    --dsh-composer-dock-inset: 4px !important;
+  }
+  .EvIC1a_scroll { padding-inline: clamp(12px, 4vw, 20px) !important; }
+  .EvIC1a_column {
+    font-size: var(--quiet-body);
+    overflow-wrap: anywhere;
+  }
+  .wSkVaW_composerHero { padding-bottom: 8px !important; }
+  .wSkVaW_composerHero .pXSMma_root {
+    flex: 1 0 auto;
+    height: auto;
+    padding: 16px 12px;
+  }
+  .wSkVaW_heroWorkspaceRow {
+    padding-inline: 8px !important;
+    flex-wrap: wrap;
+  }
+  .wSkVaW_heroWorkspaceRow > * { max-width: 100%; }
+  .uV2eYG_row, .uV2eYG_standardControls, .uV2eYG_tools {
+    gap: 4px !important;
+  }
+  .uV2eYG_row .uV2eYG_trailing, .uV2eYG_row .uV2eYG_tools,
+  .uV2eYG_standardControls, .uV2eYG_row .uV2eYG_modes {
+    max-width: 100%;
+    flex-wrap: wrap !important;
+  }
+  .wSkVaW_composerSeat {
+    --dsh-composer-text-max-height: clamp(64px, 32vh, 336px) !important;
   }
 
   /* 桌面固定宽度在窄屏下要能被压缩，而不是横向溢出。 */

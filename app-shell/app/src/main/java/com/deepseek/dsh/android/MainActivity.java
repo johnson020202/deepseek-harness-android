@@ -82,6 +82,8 @@ public final class MainActivity extends Activity {
     private LinearLayout splash;
     private int frameTop;
     private int frameBottom;
+    private int frameLeft;
+    private int frameRight;
     private ProgressBar progress;
     private TextView status;
     private TextView errorView;
@@ -137,6 +139,8 @@ public final class MainActivity extends Activity {
                     WindowInsetsCompat.Type.mandatorySystemGestures());
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
             frameTop = bars.top;
+            frameLeft = bars.left;
+            frameRight = bars.right;
             // adjustResize already excludes the keyboard; keeping the gesture
             // inset then would leave an extra gap above the keyboard.
             frameBottom = ime.bottom > 0 ? 0 : Math.max(bars.bottom, gestures.bottom);
@@ -195,9 +199,12 @@ public final class MainActivity extends Activity {
 
     private void dispatchFrameInsets() {
         if (webView == null) return;
-        String js = "(function(){var r=document.documentElement;"
-                + "r.style.setProperty('--dsh-frame-top-clearance','" + frameTop + "px');"
-                + "r.style.setProperty('--dsh-frame-bottom-clearance','" + frameBottom + "px');})();";
+        // Android reports physical pixels. At initial-scale=1 WebView lays out in CSS pixels.
+        String js = "(function(){var s=document.documentElement.style,d=window.devicePixelRatio||1;"
+                + "s.setProperty('--dsh-frame-top-clearance',(" + frameTop + "/d)+'px');"
+                + "s.setProperty('--dsh-frame-bottom-clearance',(" + frameBottom + "/d)+'px');"
+                + "s.setProperty('--dsh-frame-left-clearance',(" + frameLeft + "/d)+'px');"
+                + "s.setProperty('--dsh-frame-right-clearance',(" + frameRight + "/d)+'px');})();";
         webView.evaluateJavascript(js, null);
     }
 
@@ -420,6 +427,7 @@ public final class MainActivity extends Activity {
     private void injectAssets() {
         injectCss("mobile.css");
         injectCss("mobile-glass.css");
+        injectCss("mobile-extra.css");
         injectJs("mobile.js");
         injectJs("mobile-extra.js");
         String viewport = "(function(){"
