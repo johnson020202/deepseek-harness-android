@@ -45,12 +45,34 @@ html.dsh-android, html.dsh-android body {
   overflow: hidden;
   background: var(--dsw-alias-bg-base, var(--quiet-canvas)) !important;
 }
+/* Keep the top anchored when the IME shrinks only the visual viewport. */
 html.dsh-android #root {
   box-sizing: border-box;
-  height: 100%;
-  padding: var(--dsh-frame-top-clearance) var(--dsh-frame-right-clearance)
-           var(--dsh-frame-bottom-clearance) var(--dsh-frame-left-clearance);
+  height: min(100%, var(--dsh-vv-height, 100%));
+  padding: 0 var(--dsh-frame-right-clearance) 0 var(--dsh-frame-left-clearance);
 }
+/* Each column paints through the bars; only its children are inset. */
+html.dsh-android .pI_x6G_frame > :is(.pI_x6G_sidebarCol, .pI_x6G_centerCol, .pI_x6G_rightbarCol) {
+  box-sizing: border-box;
+  min-height: 0;
+  padding-top: var(--dsh-frame-top-clearance);
+  padding-bottom: var(--dsh-frame-bottom-clearance);
+}
+/* Absolutely positioned siblings don't participate in the column layout. */
+html.dsh-android .pI_x6G_frame > :is(.pI_x6G_overlayLayer, .pI_x6G_handle) {
+  top: var(--dsh-frame-top-clearance);
+  bottom: var(--dsh-frame-bottom-clearance);
+}
+html.dsh-android .pI_x6G_frame > .pI_x6G_leadingSeat {
+  margin-top: var(--dsh-frame-top-clearance);
+}
+/* Standalone screens without the three-column shell still need a safe box. */
+html.dsh-android #root:not(:has(.pI_x6G_frame)) {
+  padding-top: var(--dsh-frame-top-clearance);
+  padding-bottom: var(--dsh-frame-bottom-clearance);
+}
+html.dsh-android .pI_x6G_frame, html.dsh-android .pI_x6G_centerCol,
+html.dsh-android .pI_x6G_rightbarCol,
 .EvIC1a_root, .EvIC1a_scroll, .wSkVaW_root, .wSkVaW_main {
   background: var(--dsw-alias-bg-base, var(--quiet-canvas)) !important;
 }

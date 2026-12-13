@@ -382,11 +382,17 @@ input[type="search"] {
 
   .hHd-Xa_root:not(.hHd-Xa_collapsed) {
     position: fixed !important;
-    top: var(--dsh-frame-top-clearance, 0px) !important;
-    bottom: var(--dsh-frame-bottom-clearance, 0px) !important;
-    left: var(--dsh-frame-left-clearance, 0px) !important;
+    top: 0 !important;
+    bottom: auto !important;
+    left: 0 !important;
     width: min(82vw, 320px) !important;
-    height: auto !important;
+    height: min(100%, var(--dsh-vv-height, 100%)) !important;
+    box-sizing: border-box;
+    /* Fixed drawer bypasses the grid's content box. Keep its own 6px spacing. */
+    padding-top: calc(6px + var(--dsh-frame-top-clearance, 0px)) !important;
+    padding-bottom: calc(6px + var(--dsh-frame-bottom-clearance, 0px)) !important;
+    padding-left: calc(var(--dsh-sidebar-inline-padding, 12px) + var(--dsh-frame-left-clearance, 0px)) !important;
+    max-width: calc(100% - var(--dsh-frame-right-clearance, 0px)) !important;
     z-index: 80 !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
