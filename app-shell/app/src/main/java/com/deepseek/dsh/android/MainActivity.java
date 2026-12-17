@@ -69,6 +69,14 @@ import java.util.List;
  */
 public final class MainActivity extends Activity {
     private static final String TAG = "DSHAndroid";
+    // Main-thread only. Neither the socket nor the bridge may bring an Activity forward.
+    private static java.lang.ref.WeakReference<MainActivity> foreground =
+            new java.lang.ref.WeakReference<>(null);
+    static MainActivity foregroundActivity() {
+        MainActivity activity = foreground.get();
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                ? activity : null;
+    }
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIFICATIONS = 42;
     private static final int REQ_MEDIA = 43;
@@ -393,6 +401,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        foreground = new java.lang.ref.WeakReference<>(this);
         refreshLiveToggle();
         if (updates != null) updates.resumeInstall();
         if (previewAfterSettings) {
@@ -401,6 +410,44 @@ public final class MainActivity extends Activity {
         } else {
             LiveUpdates.refreshRunning(getApplicationContext());
         }
+    }
+
+    private android.app.AlertDialog sourceGuide;
+
+    // The socket cannot launch Settings directly. A tap opens only this app's source settings.
+    void showInstallSourceGuide(java.util.concurrent.CompletableFuture<String> result) {
+        if (sourceGuide != null) throw new IllegalStateException("permission_guide_busy");
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("允许安装所选 APK")
+                .setMessage("系统尚未允许此应用安装未知来源的应用。可以前往设置授权，返回后重新发起安装；本次不会自动继续。")
+                .setNegativeButton("取消", (d, w) -> result.complete("cancelled"))
+                .setPositiveButton("打开设置", (d, w) -> {
+                    if (result.isDone() || foregroundActivity() != this) return;
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.fromParts("package", getPackageName(), null)));
+                        result.complete("settings_opened");
+                    } catch (RuntimeException e) { result.completeExceptionally(e); }
+                }).create();
+        sourceGuide = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (sourceGuide == dialog) sourceGuide = null;
+            result.complete("cancelled");
+        });
+        result.whenComplete((v, e) -> runOnUiThread(() -> {
+            if (sourceGuide == dialog) dialog.dismiss();
+        }));
+        if (!result.isDone()) {
+            dialog.show();
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+        }
+    }
+
+    @Override protected void onPause() {
+        if (sourceGuide != null) sourceGuide.dismiss();
+        if (foreground.get() == this) foreground.clear();
+        ApkBridge.paused(this);
+        super.onPause();
     }
 
     private void refreshLiveToggle() {
@@ -471,6 +518,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (ApkBridge.pickerResult(this, requestCode, resultCode, data)) return;
         if (requestCode != REQ_FILE || fileCallback == null) return;
         ValueCallback<Uri[]> callback = fileCallback;
         if (resultCode != RESULT_OK || data == null) {
@@ -640,6 +688,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        ApkBridge.destroyed(this);
         if (updates != null) updates.close();
         handler.removeCallbacksAndMessages(null);
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {

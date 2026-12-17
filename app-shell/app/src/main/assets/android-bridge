@@ -1,0 +1,99 @@
+#!/system/bin/sh
+':' //; if [ -n "${BASH_VERSION-}" ] && [ "${BASH_SOURCE-}" != "$0" ]; then eval 'android-bridge() { command node "${BASH_SOURCE[0]}" "$@"; }'; return 0; fi; exec node "$0" "$@"
+'use strict';
+const net = require('node:net');
+const { randomUUID } = require('node:crypto');
+const { TextDecoder } = require('node:util');
+const MAX_RESPONSE = 256 * 1024;
+const usage = 'android-bridge METHOD [--json PARAMS | positional arguments]';
+const handle = s => typeof s === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9._:-]{0,127}$/.test(s)
+  && !/[\r\n]/.test(s);
+function request(argv, id) {
+  let [method, ...args] = argv;
+  // --json by itself also requests compact output for positional invocations.
+  if (method === '--json') [method, ...args] = args;
+  let params;
+  if (args[0] === '--json' && args.length === 2) {
+    if (Buffer.byteLength(args[1]) > 16384) throw Error(usage);
+    params = JSON.parse(args[1]);
+  } else {
+    if (args.at(-1) === '--json') args.pop();
+    switch (method) {
+      case 'files.pick': case 'files.list': case 'device.info':
+        if (args.length) throw Error(usage);
+        params = {}; break;
+      case 'fs.stat': case 'fs.hash': case 'pkg.parse': case 'pkg.installApk':
+        if (args.length !== 1) throw Error(usage);
+        params = {handle:args[0]}; break;
+      case 'pkg.installSplits': params = {handles:args}; break;
+      case 'pkg.status':
+        if (args.length !== 1 || !/^(0|[1-9][0-9]{0,9})$/.test(args[0])) throw Error(usage);
+        params = {sessionId:Number(args[0])}; break;
+      default: throw Error(usage);
+    }
+  }
+  if (!params || typeof params !== 'object' || Array.isArray(params)) throw Error(usage);
+  const keys = Object.keys(params);
+  const only = field => keys.length === 1 && keys[0] === field;
+  let valid;
+  switch (method) {
+    case 'files.pick': case 'files.list': case 'device.info': valid = !keys.length; break;
+    case 'fs.stat': case 'fs.hash': case 'pkg.parse': case 'pkg.installApk':
+      valid = only('handle') && handle(params.handle); break;
+    case 'pkg.installSplits': {
+      const a = params.handles;
+      valid = only('handles') && Array.isArray(a) && a.length >= 1 && a.length <= 16
+        && a.every(handle) && new Set(a).size === a.length; break;
+    }
+    case 'pkg.status':
+      valid = only('sessionId') && Number.isInteger(params.sessionId)
+        && params.sessionId >= 0 && params.sessionId <= 2147483647; break;
+  }
+  if (!valid) throw Error(usage);
+  return {id,method,params};
+}
+
+function exchange(name, req, connect) {
+  return new Promise((resolve, reject) => {
+    const socket = connect('\0' + name);
+    const timer = setTimeout(() => fail('bridge_timeout'),
+      ['files.pick','pkg.installApk','pkg.installSplits'].includes(req.method) ? 35 * 60_000 : 3 * 60_000);
+    let chunks = [], used = 0;
+    function fail(reason) { clearTimeout(timer); socket.destroy(); reject(Error(reason)); }
+    socket.once('connect', () => socket.write(JSON.stringify(req) + '\n'));
+    socket.once('error', () => fail('bridge_unavailable'));
+    socket.once('close', () => fail('incomplete_response'));
+    socket.on('data', chunk => {
+      const end = chunk.indexOf(10);
+      if (end >= 0 && end !== chunk.length-1) return fail('invalid_response');
+      if (end >= 0) chunk = chunk.subarray(0,end);
+      used += chunk.length;
+      if (used > MAX_RESPONSE) return fail('invalid_response');
+      chunks.push(chunk);
+      if (end < 0) return;
+      try {
+        const v = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,used)));
+        if (!v || v.id !== req.id || !(v.ok === false && typeof v.error === 'string'
+          || v.ok === true && v.result && typeof v.result === 'object' && !Array.isArray(v.result))) {
+          throw Error();
+        }
+        clearTimeout(timer); resolve(v); socket.destroy();
+      } catch { fail('invalid_response'); }
+    });
+  });
+}
+async function run(argv, name, connect = path => net.connect({path}), write = s => process.stdout.write(s)) {
+  const id = randomUUID();
+  const print = v => write(JSON.stringify(v) + '\n');
+  let req;
+  try { req = request(argv,id); }
+  catch { print({id,ok:false,error:usage}); return 2; }
+  try {
+    if (!/^dsh-[a-f0-9]{32}$/.test(name || '')) throw Error('bridge_unavailable');
+    const response = await exchange(name,req,connect);
+    print(response); return response.ok ? 0 : 1;
+  } catch (e) { print({id,ok:false,error:e.message}); return 2; }
+}
+module.exports = { run };
+if (require.main === module) run(process.argv.slice(2), process.env.ANDROID_BRIDGE_SOCKET)
+  .then(code => { process.exitCode = code; });

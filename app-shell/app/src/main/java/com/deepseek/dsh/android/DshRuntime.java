@@ -46,6 +46,7 @@ final class DshRuntime {
 
     private static Process activeProcess;
     private static String activeUrl;
+    private static BridgeServer activeBridge;
 
     static final class RuntimeStartException extends Exception {
         RuntimeStartException(String message) {
@@ -117,6 +118,17 @@ final class DshRuntime {
                 throw new IOException("Packaged runtime binary is not executable: " + link[0]);
             }
         }
+        // Refreshed independently of the payload digest, including on APK upgrades.
+        File target = new File(root, "usr/bin/android-bridge");
+        File temp = File.createTempFile(".android-bridge-", ".tmp", target.getParentFile());
+        try {
+            try (InputStream in = context.getAssets().open("android-bridge")) {
+                Files.copy(in, temp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (!temp.setExecutable(true, true)) throw new IOException("Cannot chmod android-bridge");
+            Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(temp.toPath()); }
     }
 
     private static boolean linkExists(File file) {
@@ -251,10 +263,19 @@ final class DshRuntime {
         if (activeProcess != null && activeProcess.isAlive() && activeUrl != null) {
             return activeUrl;
         }
-        killQuietly(activeProcess);
-        activeProcess = null;
-        activeUrl = null;
+        stopServer();
+        BridgeServer bridge = new BridgeServer(context);
+        try {
+            String ready = startNode(context, root, bridge);
+            activeBridge = bridge;
+            return ready;
+        } finally {
+            if (activeBridge != bridge) bridge.close();
+        }
+    }
 
+    private static String startNode(Context context, File root, BridgeServer bridge)
+            throws IOException, RuntimeStartException {
         File node = new File(root, "usr/bin/node");
         File bin = new File(root, "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js");
         if (!node.isFile() || !bin.isFile()) {
@@ -290,6 +311,9 @@ final class DshRuntime {
         env.put("DSH_HOME", home.getAbsolutePath());
         env.put("DSH_WORKSPACE", workspace.getAbsolutePath());
         env.put("DSH_RUNTIME_ROOT", root.getAbsolutePath());
+        env.put("ANDROID_BRIDGE_SOCKET", bridge.name);
+        // bash -c reads BASH_ENV; its function runs the installed Node ELF, not execve(app_data).
+        env.put("BASH_ENV", new File(root, "usr/bin/android-bridge").getAbsolutePath());
         env.put("DSH_TASK_STATE", new File(context.getFilesDir(), "task-state.json").getAbsolutePath());
         env.put("DSH_RG_PATH", new File(root, "usr/bin/rg").getAbsolutePath());
         env.put("DSH_PERMISSION_MODE", "danger-full-access");
@@ -346,6 +370,10 @@ final class DshRuntime {
     }
 
     static synchronized void stopServer() {
+        if (activeBridge != null) {
+            activeBridge.close();
+            activeBridge = null;
+        }
         Process owned = activeProcess;
         activeProcess = null;
         activeUrl = null;
