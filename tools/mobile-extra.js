@@ -359,11 +359,10 @@
     var queued = false;
 
     function currentModelName() {
-        var button = document.querySelector('button[aria-label^="Select model"]');
+        var button = document.querySelector('button[aria-label^="Select model"],button[aria-label^="选择模型"]');
         if (!button) return '';
-        var title = (button.getAttribute('title') || '').trim();
-        if (title) return title;
-        var match = (button.getAttribute('aria-label') || '').match(/current\s+(.+)$/i);
+        var label = button.getAttribute('aria-label') || '';
+        var match = label.match(/^(?:Select model, current |选择模型，当前\s*)(.+?)(?:, reasoning effort .+|，推理等级\s*.+)?$/i);
         return match ? match[1].trim() : '';
     }
     function buildMap() {

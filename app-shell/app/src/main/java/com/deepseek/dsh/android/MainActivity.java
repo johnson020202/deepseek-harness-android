@@ -297,24 +297,13 @@ public final class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
-                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                if (fileCallback != null) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
                 fileCallback = callback;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                String type = "*/*";
-                String[] accepts = params.getAcceptTypes();
-                ArrayList<String> mimeTypes = new ArrayList<>();
-                if (accepts != null) {
-                    for (String accept : accepts) {
-                        if (accept != null && accept.indexOf('/') > 0) mimeTypes.add(accept);
-                    }
-                }
-                if (!mimeTypes.isEmpty()) {
-                    type = mimeTypes.get(0);
-                    intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toArray(new String[0]));
-                }
-                intent.setType(type);
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                Intent intent = AttachmentPicker.chooser(params.getAcceptTypes(),
+                        params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
                     startActivityForResult(Intent.createChooser(intent, "选择文件"), REQ_FILE);
                     return true;
@@ -483,20 +472,31 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_FILE || fileCallback == null) return;
-        Uri[] results = null;
-        if (resultCode == RESULT_OK && data != null) {
-            ClipData clip = data.getClipData();
-            if (clip != null) {
-                results = new Uri[clip.getItemCount()];
-                for (int i = 0; i < clip.getItemCount(); i++) {
-                    results[i] = clip.getItemAt(i).getUri();
-                }
-            } else if (data.getData() != null) {
-                results = new Uri[]{data.getData()};
-            }
+        ValueCallback<Uri[]> callback = fileCallback;
+        if (resultCode != RESULT_OK || data == null) {
+            fileCallback = null;
+            callback.onReceiveValue(null);
+            return;
         }
-        fileCallback.onReceiveValue(results);
+        Toast.makeText(this, "正在读取附件…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                Uri[] files = AttachmentPicker.prepare(getApplicationContext(), data);
+                runOnUiThread(() -> finishSelection(callback, files, null));
+            } catch (Exception error) {
+                String message = error instanceof AttachmentPicker.TooLarge
+                        ? "所选文件合计超过 256 MB，请分批选择"
+                        : "无法读取附件，请重新选择本地文件或换用 JPG、PNG 图片";
+                runOnUiThread(() -> finishSelection(callback, null, message));
+            }
+        }, "dsh-attachments").start();
+    }
+
+    private void finishSelection(ValueCallback<Uri[]> callback, Uri[] files, String message) {
+        if (fileCallback != callback) return;
         fileCallback = null;
+        if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        callback.onReceiveValue(files);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
