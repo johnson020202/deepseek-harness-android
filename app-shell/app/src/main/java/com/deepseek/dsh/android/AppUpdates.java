@@ -3,6 +3,7 @@ package com.deepseek.dsh.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -19,7 +20,7 @@ import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Manual, native-only updater. No polls, service, embedded token or silent installs. */
+/** Native-only updater. Startup never requests credentials, downloads or installs. */
 final class AppUpdates {
     private final Activity activity;
     private final UpdateAccess access;
@@ -44,23 +45,55 @@ final class AppUpdates {
         });
     }
 
-    void check() {
-        if (dialog != null && dialog.isShowing()) return;
-        query(null);
+    static boolean due(long last, long now) {
+        return last == 0 || (now >= last && now - last >= 86_400_000L);
     }
 
-    private void query(String supplied) {
+    private static synchronized boolean claimCheck(SharedPreferences prefs) {
+        long now = System.currentTimeMillis();
+        return due(prefs.getLong("checked", 0), now)
+                && prefs.edit().putLong("checked", now).commit();
+    }
+
+    /** Call on the main thread when the startup Activity is visible. */
+    void checkOnStartup() {
+        if (generation != 0 || activity.isFinishing() || activity.isDestroyed()) return;
+        int job = ++generation;
+        SharedPreferences prefs = activity.getSharedPreferences("anonymous-updates", Activity.MODE_PRIVATE);
+        worker.execute(() -> {
+            try {
+                if (!claimCheck(prefs)) return;
+                UpdateFeed next = UpdateFeed.latest(null, BuildConfig.VERSION_CODE);
+                if (next != null) ui(job, () -> {
+                    long now = System.currentTimeMillis();
+                    if (!activity.hasWindowFocus() || !due(prefs.getLong("offered", 0), now)) return;
+                    offer(next, null);
+                    prefs.edit().putLong("offered", now).apply();
+                });
+            } catch (Exception ignored) {
+                // A startup probe must not interrupt work; the manual check remains available.
+            }
+        });
+    }
+
+    void check() {
+        if (dialog != null && dialog.isShowing()) return;
+        query(null, false);
+    }
+
+    private void query(String supplied, boolean legacy) {
         int job = ++generation;
         dialog = box("检查更新", "正在检查设计分支…").setOnCancelListener(d -> generation++).show();
         worker.execute(() -> {
-            String token = supplied == null ? access.read() : supplied;
-            if (token == null) { ui(job, () -> authorize(false)); return; }
+            String token = legacy && supplied == null ? access.read() : supplied;
+            if (legacy && token == null) { ui(job, () -> authorize(false)); return; }
             try {
                 UpdateFeed next = UpdateFeed.latest(token, BuildConfig.VERSION_CODE);
                 if (supplied != null) access.save(token);
                 ui(job, () -> offer(next, token));
             } catch (UpdateFeed.AuthRequired e) {
-                ui(job, () -> authorize(true));
+                if (legacy) ui(job, () -> authorize(true));
+                else ui(job, () -> failure("公开更新源暂不可用。"));
             } catch (Exception e) {
                 ui(job, () -> failure("检查失败，请检查网络和 GitHub 访问权限。"));
             }
@@ -91,7 +124,7 @@ final class AppUpdates {
                 return;
             }
             field.setText("");
-            query(token);
+            query(token, true);
         });
     }
 
@@ -99,15 +132,16 @@ final class AppUpdates {
         AlertDialog.Builder b = box(next == null ? "已是最新版本" : "发现新版本",
                 "当前：" + BuildConfig.VERSION_NAME + (next == null ? "" :
                 "\n新版本号：" + next.code + " · 完整包 " + (next.size >> 20) + " MiB\n"
-                        + "安装将中断正在运行的任务，请先保存工作。"))
-                .setNeutralButton("移除授权", (d, which) -> access.forget());
+                        + "安装将中断正在运行的任务，请先保存工作。"));
+        if (token != null) b.setNeutralButton("移除授权", (d, which) -> access.forget());
+        else if (next == null) b.setNeutralButton("旧 Quiet 通道", (d, which) -> query(null, true));
         if (next == null) b.setPositiveButton("完成", null);
         else b.setNegativeButton("稍后", null)
-                .setPositiveButton("下载并更新", (d, which) -> fetch(next, token));
+                .setPositiveButton("下载并更新", (d, which) -> fetch(next, token, false));
         dialog = b.show();
     }
 
-    private void fetch(UpdateFeed next, String token) {
+    private void fetch(UpdateFeed next, String token, boolean cachedOnly) {
         int job = ++generation;
         dialog = box("下载更新", "正在验证更新包…").setCancelable(false)
                 .setNegativeButton("取消", (d, which) -> generation++).show();
@@ -115,7 +149,7 @@ final class AppUpdates {
             File file = new File(activity.getCacheDir(), "quiet-update.apk");
             try {
                 if (!next.matches(file)) {
-                    if (token == null) { ui(job, () -> query(null)); return; }
+                    if (cachedOnly) { ui(job, () -> failure("缓存的更新包未通过校验，请重新检查更新。")); return; }
                     next.download(token, file, percent -> {
                         if (job != generation) throw new java.util.concurrent.CancellationException();
                         ui(job, () -> dialog.setMessage(percent < 100 ? "正在下载  " + percent + "%" : "校验签名…"));
@@ -164,7 +198,7 @@ final class AppUpdates {
     void resumeInstall() {
         UpdateFeed next = pending;
         pending = null;
-        if (next != null && activity.getPackageManager().canRequestPackageInstalls()) fetch(next, null);
+        if (next != null && activity.getPackageManager().canRequestPackageInstalls()) fetch(next, null, true);
     }
 
     private void open(Intent intent) {
@@ -177,8 +211,8 @@ final class AppUpdates {
 
     private void failure(String message) {
         dialog = box("更新未完成", message).setNegativeButton("关闭", null)
-                .setNeutralButton("移除授权", (d, which) -> access.forget())
-                .setPositiveButton("重试", (d, which) -> query(null)).show();
+                .setNeutralButton("旧 Quiet 通道", (d, which) -> query(null, true))
+                .setPositiveButton("重试", (d, which) -> query(null, false)).show();
     }
 
     void close() {

@@ -77,7 +77,8 @@ final class UpdateFeed {
             c.setReadTimeout(30000);
             c.setRequestProperty("User-Agent", "DSH-Android-Updates");
             c.setRequestProperty("Accept", binary ? "application/octet-stream" : "application/vnd.github+json");
-            if (hop == 0) c.setRequestProperty("Authorization", "Bearer " + token);
+            // A public check/download must omit Authorization entirely, including on redirects.
+            if (hop == 0 && token != null) c.setRequestProperty("Authorization", "Bearer " + token);
             int status = c.getResponseCode();
             if (status == 200) return c;
             String next = c.getHeaderField("Location");

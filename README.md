@@ -2,7 +2,7 @@
 
 把 macOS 桌面版 **DeepSeek Harness**（Electron 壳 + npm 运行时 `@deepseek-ai/dsh@0.2.0-rc.2`，MIT）原样搬到 Android arm64。桌面 Web UI、会话、工具链和插件体系保持同源，只做手机端界面适配。
 
-当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.7-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
+当前构建：`com.deepseek.dsh.android.debug`，versionName `0.2.0-rc.2-android.13-debug`，minSdk 26 / targetSdk 35，arm64-v8a。
 
 ## 架构
 
@@ -36,11 +36,15 @@ DSH 自带 `web` profile：启动后输出带一次性 token 的 `http://127.0.0
 - 打包时 `tools/task-events.mjs` 在引擎接收 agent/status 和 session/event，原子替换私有状态快照。EngineService 监听文件变动，多个会话全部结束才收起。首份快照前保留 WebSocket 兜底。
 - 页面事件源由 `tools/patch-runtime.mjs` 注入：包住 `window.WebSocket`，解析 `api-session/status` 的 `emit` 与 `turn/start`、`step/start`、`llm/retry`、`step/end`、`turn/end` 事件，转调 `DSHNative.liveActivity()`，不依赖 DOM 文案猜测。
 
-### 设计分支在线更新
+### 文件权限、照片和视频
 
-侧栏「检查更新」只查询私有仓库的设计版预发布。首次使用在原生对话框配置仅此仓库的 GitHub fine-grained token（Contents: Read-only），用 Android Keystore 加密保存，可在检查结果中移除。令牌不随包分发。完整 APK 在本地验证 SHA-256、包名、递增版本号与签名后交由系统确认安装。安装会中断运行中的任务。
+首次打开可选择授予 Android 共享存储访问权限，也可仅使用系统选择器。其他应用的私有目录和系统目录不在权限范围内。之后可长按桌面图标，通过「存储权限」重新设置。聊天中可用媒体入口把照片或视频导入当前工作区，再发送草稿；生成的媒体可在文件卡片上预览。能否理解媒体内容取决于所选模型。
 
-分发约定：每版递增 versionCode；私有 GitHub 预发布 tag 为 `quiet-workspace-<短提交>`，文件名 `dsh-android-quiet-<versionCode>-<短提交>.apk`，附同名 .sha256。两处短提交保持一致；不要设为 Latest。更新器在最近 50 个 Release 中选最高版本号。正式分支不混入此通道。
+### 在线更新
+
+本版可匿名检查公开更新源，应用进入前台时每天最多检查一次，也可在侧栏手动检查。旧 Quiet 更新器仍可能要求之前的 GitHub 授权；没有更新入口的旧版需手动下载一次 APK 并覆盖安装。不要卸载旧版。完整 APK 在本地验证 SHA-256、包名、递增版本号与签名后交由系统确认安装。安装会中断运行中的任务。
+
+分发约定：每版递增 versionCode；用于旧更新器兼容的 GitHub 预发布 tag 为 `quiet-workspace-<短提交>`，文件名 `dsh-android-quiet-<versionCode>-<短提交>.apk`，附同名 .sha256。两处短提交保持一致；不要设为 Latest。更新器在最近 50 个 Release 中选最高版本号。正式发布时，两处提供同一份已签名 APK。
 
 ### liquid glass
 
@@ -176,13 +180,13 @@ rm -rf runtime/dsh/node_modules/npm/{docs,man,node_modules/node-gyp}
 ## 下载
 
 - 最新 Release（每次版本迭代都会发布）：<https://github.com/johnson020202/deepseek-harness-android/releases/latest>
-- 仓库为私有，需登录 GitHub。远程机器取包：
+- 仓库和 APK 都可匿名访问。远程机器也可以使用 GitHub CLI 取包：
 
 ```bash
 gh release download -R johnson020202/deepseek-harness-android -p '*.apk'
 ```
 
-- 私有仓库的 `releases/download/...` 浏览器直链对未登录请求返回 404，脚本/远程机统一走 `gh release download`；也可用 API 资产接口（`Accept: application/octet-stream` + `Authorization` 头）。
+- 没有 GitHub 账户也可在最新 Release 页面直接下载 APK。
 - 资产为 `dsh-android-<version>.apk` 与同名 `.sha256`，单文件直接安装：
   `adb install -r -t dsh-android-<version>.apk`
 

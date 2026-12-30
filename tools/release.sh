@@ -209,7 +209,7 @@ else
     echo "gh release download ${tag} -R ${REPO} -p '*.apk'"
     echo '```'
     echo
-    echo "私有仓库的浏览器直链对未登录请求返回 404；脚本用 \`gh\`，或调用 API 资产接口（\`Accept: application/octet-stream\` + \`Authorization\` 头）。"
+    echo "APK 可直接从公开 Release 页面下载，无需 GitHub 账号。"
   } > "$notes_tmp"
 fi
 
@@ -237,6 +237,13 @@ if [ "$upload_ok" != "1" ]; then
   rm -f "$notes_tmp"
   exit 1
 fi
+short="$(git rev-parse --short=7 HEAD)"
+mirror="$DIST_DIR/dsh-android-quiet-${next_code}-${short}.apk"
+cp "$asset" "$mirror"
+printf '%s  %s\n' "$sha" "$(basename "$mirror")" > "$mirror.sha256"
+gh release create "quiet-workspace-${short}" "$mirror" "$mirror.sha256" -R "$REPO" \
+  --target "$(git rev-parse HEAD)" --prerelease --latest=false \
+  --title "DSH Android ${version}（应用内更新）" --notes-file "$notes_tmp"
 rm -f "$notes_tmp"
 
 echo

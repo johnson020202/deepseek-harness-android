@@ -91,7 +91,11 @@ public final class MainActivity extends Activity {
     private int frameLeft;
     private int frameRight;
     private ValueCallback<Uri[]> fileCallback;
+    private final SessionMedia sessionMedia = new SessionMedia(this);
     private PermissionRequest pendingPermissionRequest;
+    private final StoragePromptPolicy prompts = new StoragePromptPolicy();
+    private StorageAccess storageAccess;
+    private boolean resumed;
     private BroadcastReceiver stateReceiver;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageLoaded;
@@ -164,7 +168,7 @@ public final class MainActivity extends Activity {
             return windowInsets;
         });
 
-        requestNotificationPermission();
+        storageAccess = new StorageAccess(this, prompts, this::schedulePermissions, savedInstanceState);
         stateReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 applyState();
@@ -269,6 +273,7 @@ public final class MainActivity extends Activity {
                 openExternal(url));
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (sessionMedia.navigate(view, request, EngineService.getUrl())) return true;
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme();
                 if (scheme == null) return false;
@@ -340,10 +345,17 @@ public final class MainActivity extends Activity {
                 }
                 if (allGranted || needed.isEmpty()) {
                     request.grant(request.getResources());
+                } else if (!resumed || !hasWindowFocus() || sourceGuide != null || !prompts.beginMedia()) {
+                    request.deny();
                 } else {
                     pendingPermissionRequest = request;
                     requestPermissions(needed.toArray(new String[0]), REQ_MEDIA);
                 }
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                // The Android permission sheet still owns its slot until its own result.
+                if (pendingPermissionRequest == request) pendingPermissionRequest = null;
             }
 
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
@@ -359,6 +371,8 @@ public final class MainActivity extends Activity {
         injectCss("mobile-extra.css");
         injectJs("mobile.js");
         injectJs("mobile-extra.js");
+        injectCss("mobile-media.css");
+        injectJs("mobile-media.js");
         String viewport = "(function(){"
                 + "var m=document.querySelector('meta[name=\"viewport\"]');"
                 + "if(m)m.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');"
@@ -401,9 +415,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        schedulePermissions();
         foreground = new java.lang.ref.WeakReference<>(this);
         refreshLiveToggle();
-        if (updates != null) updates.resumeInstall();
+        if (updates != null) {
+            updates.resumeInstall();
+            updates.checkOnStartup();
+        }
         if (previewAfterSettings) {
             previewAfterSettings = false;
             LiveUpdates.preview(getApplicationContext());
@@ -416,7 +435,7 @@ public final class MainActivity extends Activity {
 
     // The socket cannot launch Settings directly. A tap opens only this app's source settings.
     void showInstallSourceGuide(java.util.concurrent.CompletableFuture<String> result) {
-        if (sourceGuide != null) throw new IllegalStateException("permission_guide_busy");
+        if (!hasWindowFocus() || sourceGuide != null || prompts.owner != 0) throw new IllegalStateException("permission_guide_busy");
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
                 .setTitle("允许安装所选 APK")
                 .setMessage("系统尚未允许此应用安装未知来源的应用。可以前往设置授权，返回后重新发起安装；本次不会自动继续。")
@@ -444,6 +463,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        resumed = false;
         if (sourceGuide != null) sourceGuide.dismiss();
         if (foreground.get() == this) foreground.clear();
         ApkBridge.paused(this);
@@ -459,7 +479,7 @@ public final class MainActivity extends Activity {
     private void changeLiveUpdates(boolean enabled) {
         LiveUpdates.setEnabled(this, enabled);
         refreshLiveToggle();
-        if (!enabled || !hasWindowFocus()) return;
+        if (!enabled || !hasWindowFocus() || prompts.owner != 0) return;
 
         String state = LiveUpdates.state(this);
         if ("live".equals(state) || ("standard".equals(state) && Build.VERSION.SDK_INT < 36)) {
@@ -491,11 +511,31 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
-        }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        storageAccess.accept(intent);
+        schedulePermissions();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        storageAccess.save(out);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && storageAccess != null) schedulePermissions();
+    }
+
+    private void schedulePermissions() {
+        handler.post(() -> {
+            if (!resumed || !hasWindowFocus() || isFinishing() || isDestroyed()
+                    || sourceGuide != null || prompts.owner != 0) return;
+            boolean missing = Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+            if (storageAccess.next(missing) == StoragePromptPolicy.NOTIFY)
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        });
     }
 
     private void openExternal(String url) {
@@ -518,7 +558,9 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == StorageAccess.REQUEST) { storageAccess.result(); return; }
         if (ApkBridge.pickerResult(this, requestCode, resultCode, data)) return;
+        if (sessionMedia.result(webView, requestCode, resultCode, data, EngineService.getUrl())) return;
         if (requestCode != REQ_FILE || fileCallback == null) return;
         ValueCallback<Uri[]> callback = fileCallback;
         if (resultCode != RESULT_OK || data == null) {
@@ -549,8 +591,16 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_NOTIFICATIONS) refreshLiveToggle();
-        if (requestCode != REQ_MEDIA || pendingPermissionRequest == null) return;
+        if (requestCode == StorageAccess.REQUEST) { storageAccess.result(); return; }
+        if (requestCode == REQ_NOTIFICATIONS) {
+            prompts.finish(StoragePromptPolicy.NOTIFY);
+            refreshLiveToggle();
+            schedulePermissions();
+            return;
+        }
+        if (requestCode != REQ_MEDIA || !prompts.finish(StoragePromptPolicy.MEDIA)) return;
+        schedulePermissions();
+        if (pendingPermissionRequest == null) return;
         boolean granted = grantResults.length > 0;
         for (int result : grantResults) if (result != PackageManager.PERMISSION_GRANTED) granted = false;
         if (granted) pendingPermissionRequest.grant(pendingPermissionRequest.getResources());
@@ -688,6 +738,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (storageAccess != null) storageAccess.close();
         ApkBridge.destroyed(this);
         if (updates != null) updates.close();
         handler.removeCallbacksAndMessages(null);
@@ -702,6 +753,7 @@ public final class MainActivity extends Activity {
             fileCallback.onReceiveValue(null);
             fileCallback = null;
         }
+        sessionMedia.close();
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();

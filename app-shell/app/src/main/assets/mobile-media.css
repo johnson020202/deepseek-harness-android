@@ -1,0 +1,5 @@
+.dsh-media-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .25em .75em; }
+.dsh-media-action:not([hidden]) { display: inline-flex; align-items: center; min-height: 48px; padding-inline: .5em; color: var(--quiet-blue, LinkText); }
+.dsh-media-action:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.dsh-media-action[aria-disabled="true"] { opacity: .65; }
+.dsh-media-tools [role="status"] { color: var(--quiet-muted, inherit); overflow-wrap: anywhere; }
