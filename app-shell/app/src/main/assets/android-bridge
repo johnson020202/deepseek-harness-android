@@ -19,7 +19,7 @@ function request(argv, id) {
   } else {
     if (args.at(-1) === '--json') args.pop();
     switch (method) {
-      case 'files.pick': case 'files.list': case 'device.info':
+      case 'files.pick': case 'files.list': case 'device.info': case 'battery.info':
         if (args.length) throw Error(usage);
         params = {}; break;
       case 'fs.stat': case 'fs.hash': case 'pkg.parse': case 'pkg.installApk':
@@ -37,7 +37,7 @@ function request(argv, id) {
   const only = field => keys.length === 1 && keys[0] === field;
   let valid;
   switch (method) {
-    case 'files.pick': case 'files.list': case 'device.info': valid = !keys.length; break;
+    case 'files.pick': case 'files.list': case 'device.info': case 'battery.info': valid = !keys.length; break;
     case 'fs.stat': case 'fs.hash': case 'pkg.parse': case 'pkg.installApk':
       valid = only('handle') && handle(params.handle); break;
     case 'pkg.installSplits': {

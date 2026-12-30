@@ -90,6 +90,10 @@ public final class ApkBridge {
         if (Looper.myLooper() == Looper.getMainLooper()) throw fail("worker_required");
         Context c = context.getApplicationContext();
         JSONObject p = params == null ? new JSONObject() : params;
+        if ("battery.info".equals(method)) {
+            keys(p);
+            return BatteryInfo.read(c);
+        }
         if ("device.info".equals(method)) {
             keys(p);
             return obj("sdk", Build.VERSION.SDK_INT).put("model", Build.MODEL)

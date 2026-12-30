@@ -288,6 +288,18 @@ final class DshRuntime {
         File tmpDir = new File(context.getFilesDir(), "tmp");
         File log = new File(context.getFilesDir(), "runtime.log");
         ensureHome(templateHome, home);
+        try {
+            File skill = new File(home.getCanonicalFile(), "skills/android-battery/SKILL.md");
+            if (skill.getCanonicalFile().equals(skill.getAbsoluteFile()) &&
+                    !Files.exists(skill.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                Files.createDirectories(skill.toPath().getParent());
+                try (InputStream in = context.getAssets().open("dsh-android-battery.md")) {
+                    Files.copy(in, skill.toPath());
+                }
+            }
+        } catch (IOException e) {
+            android.util.Log.w("DshRuntime", "Battery skill not installed", e);
+        }
         ensurePluginCompatibility(home);
         linkHomeModules(root, home);
         if (!workspace.isDirectory() && !workspace.mkdirs()) {

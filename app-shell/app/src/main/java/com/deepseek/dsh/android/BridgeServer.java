@@ -186,7 +186,7 @@ final class BridgeServer implements Closeable {
     private static boolean allowed(String method, JSONObject p) {
         if (method == null || p == null) return false;
         switch (method) {
-            case "files.pick": case "files.list": case "device.info": return p.length() == 0;
+            case "files.pick": case "files.list": case "device.info": case "battery.info": return p.length() == 0;
             case "fs.stat": case "fs.hash": case "pkg.parse": case "pkg.installApk":
                 return p.length() == 1 && p.has("handle");
             case "pkg.installSplits": return p.length() == 1 && p.has("handles");

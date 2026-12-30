@@ -37,9 +37,9 @@ async function invoke(args, response, check = () => {}) {
   } finally { server.close(); }
 }
 const ok = req => JSON.stringify({id:req.id,ok:true,result})+'\n';
-test('nine allowed methods: positional and --json object have the same wire shape', async () => {
+test('allowed bridge methods: positional and --json object have the same wire shape', async () => {
   for (const [method, positional, params] of [
-    ['files.pick',[],{}],['files.list',[],{}],['device.info',[],{}],
+    ['files.pick',[],{}],['files.list',[],{}],['device.info',[],{}],['battery.info',[],{}],
     ...['fs.stat','fs.hash','pkg.parse','pkg.installApk'].map(m => [m,['item-1'],{handle:'item-1'}]),
     ['pkg.installSplits',['one','two'],{handles:['one','two']}],['pkg.status',['42'],{sessionId:42}]
   ]) for (const args of [[method,...positional],[method,'--json',JSON.stringify(params)]]) {
@@ -50,7 +50,7 @@ test('nine allowed methods: positional and --json object have the same wire shap
   }
 });
 test('usage/schema rejection: no connection or side effects', async () => {
-  for (const args of [[],['no.method'],['device.info','extra'],['fs.stat','/data/private'],
+  for (const args of [[],['no.method'],['device.info','extra'],['battery.info','extra'],['battery.info','--json','{"write":true}'],['fs.stat','/data/private'],
     ['fs.hash','--json','{"path":"/a"}'],['device.info','--json','null'],['fs.hash','--json','{'],
     ['pkg.status','2147483648'],['pkg.installSplits','a','a'],['pkg.status','--json','{"sessionId":"42"}']]) {
     let output = '', connected = false;
