@@ -1,0 +1,23 @@
+name: Verify public APK downloads
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  anonymous-download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download both channels without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          curl -fsSL "$repo/releases?per_page=50" > releases.json
+          stable=$(jq -cer '[.[] | select(.draft == false and .prerelease == false)][0].assets[] | select(.name | endswith(".apk"))' releases.json)
+          quiet=$(jq -cer '[.[] | select(.draft == false and .prerelease == true) | .assets[] | select(.name | test("^dsh-android-quiet-[0-9]+-[0-9a-f]+\\.apk$"))] | max_by(.name | split("-")[3] | tonumber)' releases.json)
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$stable")
+          test "$digest" = "$(jq -r .digest <<< "$quiet")"
+          curl -fsSL --max-time 120 "$(jq -r .browser_download_url <<< "$stable")" -o stable.apk
+          curl -fsSL --max-time 120 -H 'Accept: application/octet-stream' "$(jq -r .url <<< "$quiet")" -o quiet.apk
+          printf '%s  stable.apk\n%s  quiet.apk\n' "${digest#sha256:}" "${digest#sha256:}" | sha256sum --check
+          cmp stable.apk quiet.apk
